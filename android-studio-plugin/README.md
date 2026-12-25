@@ -87,8 +87,10 @@ capture test into an isolated IDE fixture, without changing the project:
   -PsmokeProject="/path/to/android-project" -PsmokeClass=com.example.notes.HomeCaptureTest
 ```
 
-The class is read from `app/src/androidTest/java`. This is a navigation integration check against Studio's Java/Kotlin indexes,
-not a full Gradle sync or Android instrumentation run.
+The class is read from `app/src/androidTest/java`. Name a nested class in JVM notation
+and quote it, as in `-PsmokeClass='com.example.notes.HomeCaptureTest$Dark'`. This is a
+navigation integration check against Studio's Java/Kotlin indexes, not a full Gradle
+sync or Android instrumentation run.
 
 ## Maintain the schema
 

@@ -83,7 +83,8 @@ tasks.test {
     if (smokeProject == null || smokeClass == null) {
         exclude("**/AasgProjectSmokeTest.class")
     } else {
-        val source = "app/src/androidTest/java/${smokeClass.replace('.', '/')}.kt"
+        val source =
+            "app/src/androidTest/java/${smokeClass.substringBefore('$').replace('.', '/')}.kt"
         systemProperty("smokeProject", smokeProject)
         systemProperty("smokeClass", smokeClass)
         inputs.files(file("$smokeProject/aasg.yaml"), file("$smokeProject/$source"))

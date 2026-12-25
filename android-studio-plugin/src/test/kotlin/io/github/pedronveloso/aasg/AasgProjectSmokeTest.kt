@@ -12,11 +12,14 @@ class AasgProjectSmokeTest : LightJavaCodeInsightFixtureTestCase() {
     fun testProjectCapture() {
         val root = Path.of(requiredProperty("smokeProject"))
         val qualifiedName = requiredProperty("smokeClass")
-        val packageName = qualifiedName.substringBeforeLast('.')
-        val className = qualifiedName.substringAfterLast('.')
-        val source = root.resolve("app/src/androidTest/java/${qualifiedName.replace('.', '/')}.kt")
+        // Nested classes use JVM notation (Outer$Nested) and live in the outer class's file.
+        val outerName = qualifiedName.substringBefore('$')
+        val packageName = outerName.substringBeforeLast('.')
+        val fileName = "${outerName.substringAfterLast('.')}.kt"
+        val className = qualifiedName.substringAfterLast('.').substringAfterLast('$')
+        val source = root.resolve("app/src/androidTest/java/${outerName.replace('.', '/')}.kt")
         myFixture.addFileToProject(
-            "androidTest/${packageName.replace('.', '/')}/$className.kt",
+            "androidTest/${packageName.replace('.', '/')}/$fileName",
             Files.readString(source),
         )
         val file =
@@ -30,7 +33,7 @@ class AasgProjectSmokeTest : LightJavaCodeInsightFixtureTestCase() {
             val target = reference.resolve()
             assertInstanceOf(target, KtClass::class.java)
             assertEquals(className, (target as KtClass).name)
-            assertEquals("$className.kt", target.containingFile.name)
+            assertEquals(fileName, target.containingFile.name)
         }
     }
 

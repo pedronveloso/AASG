@@ -28,7 +28,9 @@ module, using the same version as `aasg --version`:
 androidTestImplementation("io.github.pedronveloso:aasg-testkit:<version>")
 ```
 
-Then put the app into the state you want and save a screenshot to AndroidX Test Storage:
+Then put the app into the state you want and save a screenshot to AndroidX Test Storage.
+This example uses Jetpack Compose and its UI test library. In a View-based app, launch and
+wait for the screen with your usual test tools; saving the screenshot is the same.
 
 ```kotlin
 package com.example.notes
