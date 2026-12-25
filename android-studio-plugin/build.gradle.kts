@@ -75,23 +75,18 @@ tasks.test {
             .asFile
             .path,
     )
-    val pilotSources =
-        mapOf(
-            "altSeaPath" to
-                "app/src/androidTest/java/app/altsea/feature/screenshots/PlayStoreScreenshotCaptureTest.kt",
-            "lazulitePath" to
-                "app/src/androidTest/java/com/pedronveloso/lazulite/e2e/HomeScreenshotCaptureTest.kt",
-        )
-    val pilotPaths = pilotSources.keys.map { providers.gradleProperty(it).isPresent }
-    require(pilotPaths.all { it } || pilotPaths.none { it }) {
-        "Pilot smoke tests require both -PaltSeaPath and -PlazulitePath."
+    val smokeProject = providers.gradleProperty("smokeProject").orNull
+    val smokeClass = providers.gradleProperty("smokeClass").orNull
+    require((smokeProject == null) == (smokeClass == null)) {
+        "The smoke test requires both -PsmokeProject and -PsmokeClass."
     }
-    if (pilotPaths.none { it }) exclude("**/AasgPilotSmokeTest.class")
-    for ((property, source) in pilotSources) {
-        providers.gradleProperty(property).orNull?.let {
-            systemProperty(property, it)
-            inputs.files(file("$it/aasg.yaml"), file("$it/$source"))
-        }
+    if (smokeProject == null || smokeClass == null) {
+        exclude("**/AasgProjectSmokeTest.class")
+    } else {
+        val source = "app/src/androidTest/java/${smokeClass.replace('.', '/')}.kt"
+        systemProperty("smokeProject", smokeProject)
+        systemProperty("smokeClass", smokeClass)
+        inputs.files(file("$smokeProject/aasg.yaml"), file("$smokeProject/$source"))
     }
 }
 

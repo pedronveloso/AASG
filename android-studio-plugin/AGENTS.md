@@ -19,7 +19,7 @@ capture commands from the plugin.
 - `src/main/resources/META-INF/plugin.xml` declares plugin extensions and dependencies.
 - `src/main/resources/schemas/aasg.schema.json` is generated and checked in.
 - `schema-descriptions.json` maintains documentation for every configuration field.
-- `src/test/kotlin/` contains IDE fixtures, including optional maintained-pilot checks.
+- `src/test/kotlin/` contains IDE fixtures, including an optional real-project smoke test.
 - `gradle.properties` pins the independent plugin version and Android Studio dependency.
 - `build/distributions/` contains the installable ZIP; `build/reports/` contains check reports.
 - `../tools/generate_ide_schema.py` generates the bundled schema from the Python models.
@@ -66,15 +66,15 @@ of downloading the pinned release. Format Kotlin sources and Gradle scripts with
 ./gradlew runIde -PstudioLocalPath="/path/to/Android Studio.app"
 ```
 
-When both maintained Android pilot projects are available, run navigation smoke tests:
+When a real Android project is available, run the navigation smoke test:
 
 ```shell
 ./gradlew test -PstudioLocalPath="/path/to/Android Studio.app" \
-  -PaltSeaPath="/path/to/AltSea" -PlazulitePath="/path/to/lazulite-android"
+  -PsmokeProject="/path/to/android-project" -PsmokeClass=com.example.notes.HomeCaptureTest
 ```
 
-The fixtures read those projects without modifying them. They verify navigation through
-Studio indexes; they do not perform a full Android Gradle sync or instrumentation run.
+The fixture reads the project without modifying it. It verifies navigation through
+Studio indexes; it does not perform a full Android Gradle sync or instrumentation run.
 
 From the repository root, maintain and check the bundled schema:
 
@@ -95,5 +95,5 @@ See [README.md](README.md) for installation and sandbox details.
   quoting, ambiguity, missing symbols, indexing, and isolation from unrelated YAML.
 - Plugin formatting, tests, ZIP packaging, configuration, and compatibility checks pass,
   along with the repository's complete verification gate.
-- Leave an installable ZIP and verification reports. Run pilot navigation smoke tests
-  when both maintained Android projects are available.
+- Leave an installable ZIP and verification reports. Run the navigation smoke test when
+  a real Android project is available.

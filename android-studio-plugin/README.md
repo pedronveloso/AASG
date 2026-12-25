@@ -79,15 +79,15 @@ into your regular Studio profile.
 
 Use `./gradlew formatKotlin` to format plugin sources and Gradle Kotlin scripts.
 
-Optional pilot smoke tests read actual Android project configurations and Kotlin
-capture sources into isolated IDE fixtures without changing those projects:
+An optional smoke test reads a real Android project's `aasg.yaml` and one Kotlin
+capture test into an isolated IDE fixture, without changing the project:
 
 ```shell
 ./gradlew test -PstudioLocalPath="/path/to/Android Studio.app" \
-  -PaltSeaPath="/path/to/AltSea" -PlazulitePath="/path/to/lazulite-android"
+  -PsmokeProject="/path/to/android-project" -PsmokeClass=com.example.notes.HomeCaptureTest
 ```
 
-These are navigation integration checks against Studio's Java/Kotlin indexes,
+The class is read from `app/src/androidTest/java`. This is a navigation integration check against Studio's Java/Kotlin indexes,
 not a full Gradle sync or Android instrumentation run.
 
 ## Maintain the schema
