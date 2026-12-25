@@ -47,9 +47,9 @@ upload, or bundled FFmpeg/device artwork without an explicit product decision.
 
 ## Pull request review and merge
 
-These rules apply to every pull request an agent opens in this repository, including those opened by
-the scheduled agent that handles the monthly dependency update. An agent asked to open a pull request
-owns it through to the merge.
+These rules apply to every pull request an agent opens in this repository, including those opened
+by the scheduled agent that handles the monthly dependency update. An agent asked to open a pull
+request owns it through to the merge.
 
 1. Wait for the automated review (the `opencode-review` workflow) before merging. It can arrive as a
    GitHub review, inline threads, or a single comment. If the workflow should have run but failed or
@@ -73,8 +73,8 @@ there is no review to wait for on those.
 ## Versioning and commits
 
 - Do not create Git commits unless the user explicitly asks. Leave completed changes uncommitted
-  for review; implementing or finishing a task does not authorize a commit. Asking for a pull request
-  authorizes the commits, pushes, and merge that the review process above needs.
+  for review; implementing or finishing a task does not authorize a commit. Asking for a pull
+  request authorizes the commits, pushes, and merge that the review process above needs.
 - Follow Semantic Versioning 2.0.0 for releases. Before 1.0.0, incompatible public-interface
   changes increment the minor version; backwards-compatible fixes increment the patch version.
 - Bump the shared application version only when shipped AASG or Android testkit code, or a
