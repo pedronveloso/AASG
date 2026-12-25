@@ -204,9 +204,9 @@ def test_parses_default_states_and_builds_role_commands() -> None:
     assert parse_setting_state("1.0\n").value == "1.0"
     assert (
         android.role_update_command(
-            "adb", "ABC", 10, "add-role-holder", "android.app.role.BROWSER", "app.altsea"
+            "adb", "ABC", 10, "add-role-holder", "android.app.role.BROWSER", "com.example.app"
         )[-1]
-        == "cmd role add-role-holder --user 10 android.app.role.BROWSER app.altsea"
+        == "cmd role add-role-holder --user 10 android.app.role.BROWSER com.example.app"
     )
     with pytest.raises(PrerequisiteError, match="invalid role holder"):
         parse_role_holders("not a package\n")
@@ -274,7 +274,7 @@ def test_defaults_controller_applies_and_restores_in_reverse_order(
             permission="android.permission.CAMERA",
             state="granted",
         ),
-        RoleDefault(type="role", role="android.app.role.BROWSER", holders=["app.altsea"]),
+        RoleDefault(type="role", role="android.app.role.BROWSER", holders=["com.example.app"]),
         SettingDefault(type="setting", namespace="global", key="font_scale", value="1.0"),
     ]
 

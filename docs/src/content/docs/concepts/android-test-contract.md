@@ -14,6 +14,9 @@ the declared AndroidX Test Storage output. It never reads app-private files.
 
 ## Write output through AndroidX Test Storage
 
+The [Quickstart](../../getting-started/quickstart/#1-write-a-capture-test) has a complete
+screenshot test.
+
 Use `PlatformTestStorageRegistry` for every artifact. Keep paths deterministic and
 relative to the configured additional-output tree:
 

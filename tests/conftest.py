@@ -31,7 +31,7 @@ def write_config(root: Path, overrides: dict[str, object] | None = None) -> Path
         "captures": {
             "home": {
                 "label": "Home",
-                "description": "Current connection and audio path",
+                "description": "Note list with pinned notes",
                 "test": "example.HomeCaptureTest",
                 "arguments": {"scenario": "home"},
                 "artifacts": [

@@ -9,7 +9,7 @@ configuration schema 9 and the current published documentation.
 
 ## Documentation
 
-- [Overview](https://pedronveloso.github.io/AASG/overview.md.txt): Product boundary and safety model.
+- [How AASG works](https://pedronveloso.github.io/AASG/overview.md.txt): Product boundary and safety model.
 - [Quickstart](https://pedronveloso.github.io/AASG/getting-started/quickstart.md.txt): Install and run a first capture.
 - [Android test contract](https://pedronveloso.github.io/AASG/concepts/android-test-contract.md.txt): Responsibilities and AndroidX Test Storage.
 - [Capture workflow](https://pedronveloso.github.io/AASG/guides/capture-workflow.md.txt): Capture matrix, staging, manifests, and output safety.

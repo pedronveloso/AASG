@@ -1,55 +1,86 @@
 ---
 title: AASG
-description: Deterministic Android capture-to-publish pipelines.
+description: Turn your Android instrumentation tests into publishable screenshots and video.
 template: splash
 hero:
-  tagline: Deterministic Android capture-to-publish pipelines
+  tagline: Your Android tests drive the app. AASG turns what they capture into store-ready screenshots and video.
   actions:
     - text: Start a capture
       link: getting-started/quickstart/
       icon: right-arrow
       variant: primary
-    - text: Read the schema
-      link: reference/configuration/
+    - text: See how it works
+      link: overview/
       icon: document
+      variant: secondary
 ---
 
-<div class="hero">
+import { Card, CardGrid, Steps } from '@astrojs/starlight/components';
 
-AASG turns capture journeys that already live in Android instrumentation tests into
-repeatable screenshots, cut-outs, framed media, and promotional video. It keeps the
-application in charge of navigation and state while making the publication pipeline
-strict, inspectable, and safe to rerun.
+AASG is a **code-first command-line tool**. There is no GUI and no new UI scripting
+language: you write ordinary instrumentation tests, describe the captures in `aasg.yaml`,
+and run one command.
 
-</div>
+## How you use it
 
-## A narrow, deliberate boundary
+<Steps>
 
-Your app owns UI automation, fixtures, app state, synchronization, locale/theme
-application, and the moment a capture is made. AASG owns the capture matrix,
-supervised execution, AndroidX Test Storage collection, semantic metadata, typed
-media recipes, device-frame provenance, stable final artifacts, and explicitly
-configured Android prerequisites.
+1. **Capture in a test.** Your test opens a screen and saves what it sees.
 
-It does not replace Compose testing, UI Automator, Gradle, ADB, or FFmpeg.
+   ```kotlin
+   PlatformTestStorageRegistry.getInstance()
+     .openOutputFile(CaptureOutputPaths.image("home", locale, theme))
+     .use { screenshot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+   ```
 
-## Start with a reliable first run
+2. **Describe it in `aasg.yaml`.** Name the test and the variants you want.
 
-1. Add AASG to an Android project that already has instrumentation capture tests.
-2. Generate `aasg.yaml` with `aasg init` and make its paths match the project.
-3. Validate the configuration, check the host and device, then capture one journey.
+   ```yaml
+   variants:
+     locales: {en: English, es: Spanish}
+     themes: {light: Light, dark: Dark}
+   captures:
+     home:
+       label: Note list
+       test: com.example.notes.HomeCaptureTest
+       artifacts:
+         - {id: home, type: image, publish_dir: "screenshots/raw/{locale}"}
+   ```
 
-See [Quickstart](getting-started/quickstart/) for the full sequence, or jump to the
-[configuration reference](reference/configuration/) when you are ready to define the
-capture matrix.
+3. **Run it.** AASG runs the test once per variant and publishes each file.
 
-## Designed for publishable media
+   ```shell
+   aasg capture home --locale all --theme all
+   ```
 
-- A failed variant cannot overwrite a previously valid artifact.
-- AASG validates media and semantic metadata before a stable artifact is updated.
-- Device serials and likely credentials are redacted from persisted logs.
-- Third-party device artwork retains its own license and provenance.
+   ```text
+   artifacts/screenshots/raw/en/home-light.png
+   artifacts/screenshots/raw/en/home-dark.png
+   artifacts/screenshots/raw/es/home-light.png
+   artifacts/screenshots/raw/es/home-dark.png
+   ```
 
-Future pages will include real AASG-generated screenshots and recordings in the documented
-`/media/screenshots/` and `/media/videos/` asset locations. Until then, the examples are
-text and configuration that can be run and reviewed directly.
+</Steps>
+
+The YAML above shows only the capture part. The [Quickstart](getting-started/quickstart/)
+has a complete file.
+
+## Who does what
+
+<CardGrid>
+  <Card title="Your tests" icon="approve-check">
+    Navigation, demo data, app state, waiting for the UI, applying locale and theme,
+    and choosing the moment to capture.
+  </Card>
+  <Card title="AASG" icon="rocket">
+    Running every variant, collecting the output, validating it, cropping, redacting and
+    framing it, and publishing files under predictable names.
+  </Card>
+</CardGrid>
+
+## What you can rely on
+
+- A failed capture never overwrites a previously published file.
+- Media and metadata are validated before anything is published.
+- Every run leaves a manifest and logs, with device serials and likely credentials redacted.
+- Device frame artwork is never bundled and keeps its own license.

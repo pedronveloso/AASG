@@ -1,33 +1,36 @@
 ---
-title: Overview
+title: How AASG works
 description: What AASG is for, and the boundary it keeps with your Android app.
 ---
 
-AASG is a deterministic Android capture-to-publish orchestrator. It runs app-owned
-instrumentation capture tests, collects their AndroidX Test Storage output, and turns
-that output into stable screenshots and video renditions.
+AASG runs the capture tests you own, collects their AndroidX Test Storage output, and
+turns it into screenshots and video under stable file names.
+
+```text
+aasg.yaml → instrumentation test (once per variant) → validate → render → publish
+```
 
 ## Use AASG when
 
-- the Android app already knows how to navigate itself into each capture state;
-- you need the same capture across locales, themes, and navigation modes;
-- raw captures need repeatable crop, resize, frame, redaction, or video processing;
-- generated files need safe, predictable names for a store listing, website, or release.
+- your tests can put the app into each state you want to show;
+- you need the same capture across locales, themes, or navigation modes;
+- raw captures need repeatable cropping, resizing, framing, redaction, or video processing;
+- a store listing, website, or release needs predictably named files.
 
-## Keep these responsibilities in the app
+## What stays in your app
 
-The instrumentation test remains responsible for navigation, fixtures, app state,
-UI synchronization, locale/theme selection, and writing media at the appropriate
-moment. AASG intentionally does not introduce another UI automation engine. A capture
-may declare temporary Android prerequisites, including runtime permissions, when the
-same state must be applied and restored consistently across variants.
+Your instrumentation tests handle navigation, fixtures, app state, UI synchronization,
+locale and theme selection, and writing the media. AASG is not another UI automation
+engine and does not replace Compose testing, UI Automator, Gradle, ADB, or FFmpeg.
+
+The one exception is declared Android prerequisites, such as runtime permissions, which
+AASG applies before each variant and restores afterwards.
 
 ## What AASG guarantees
 
-AASG expands configured variants, executes one instrumentation invocation per variant,
-copies fresh declared output immediately, validates the result, and atomically replaces
-the matching stable rendition only after the complete variant succeeds. It records
-versioned manifests and redacted command logs so a published artifact can be traced
-back to its configuration and renderer inputs.
+- **One variant per test run.** Each invocation gets exactly one locale and theme.
+- **Fresh output only.** Missing or stale files fail the capture.
+- **Safe publishing.** A stable file is replaced only after its whole variant succeeds.
+- **Traceable results.** Versioned manifests and redacted logs record how each file was made.
 
-Continue with [Quickstart](../getting-started/quickstart/) to make a first configuration.
+Continue with the [Quickstart](../getting-started/quickstart/).
