@@ -47,8 +47,9 @@ upload, or bundled FFmpeg/device artwork without an explicit product decision.
 
 ## Pull request review and merge
 
-These rules apply to every pull request an agent opens in this repository, including those from the
-monthly dependency update. An agent asked to open a pull request owns it through to the merge.
+These rules apply to every pull request an agent opens in this repository, including those opened by
+the scheduled agent that handles the monthly dependency update. An agent asked to open a pull request
+owns it through to the merge.
 
 1. Wait for the automated review (the `opencode-review` workflow) before merging. It can arrive as a
    GitHub review, inline threads, or a single comment. If the workflow should have run but failed or
@@ -62,9 +63,9 @@ monthly dependency update. An agent asked to open a pull request owns it through
      for each point that was not addressed and why. If everything was addressed, post nothing.
 4. Write replies that are concise, clear, and natural, as a person would write them. Do not use em
    dashes or other habits that read as AI-written, and use straight apostrophes (`'`).
-5. Pushing fixes usually triggers another review. Handling the first round is enough. When the
-   regular CI checks pass on the latest commit, merge the pull request without waiting for more
-   input. Ask first if the change still needs a decision from the user.
+5. Pushing fixes usually triggers another review. Handling the first round is enough, so do not wait
+   for later ones. Merge once the regular CI checks, `CI result` and `Plugin result`, pass on the
+   latest commit. Ask the user first if the change still needs a decision from them.
 
 The review workflow skips draft, fork, and bot-authored pull requests (including Dependabot's), so
 there is no review to wait for on those.
