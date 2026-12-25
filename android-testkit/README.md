@@ -5,7 +5,7 @@ Android instrumentation actions. It does not navigate the app or replace Compose
 another test driver.
 
 ```kotlin
-androidTestImplementation("io.github.pedronveloso:aasg-testkit:0.15.1")
+androidTestImplementation("io.github.pedronveloso:aasg-testkit:0.15.2")
 ```
 
 `CaptureOutputPaths` builds the schema 9 Test Storage paths from the capture ID, locale, and

@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_4
 import org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation
 
 plugins {
@@ -20,10 +21,15 @@ java {
 
 kotlin {
     explicitApi()
+    // Keep the published artifact usable by consumers on older Kotlin compilers than the one
+    // that builds it.
+    coreLibrariesVersion = "2.4.21"
     @OptIn(ExperimentalAbiValidation::class)
     abiValidation()
     compilerOptions {
         jvmTarget = JVM_17
+        languageVersion = KOTLIN_2_4
+        apiVersion = KOTLIN_2_4
     }
 }
 
