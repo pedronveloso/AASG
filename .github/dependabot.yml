@@ -25,6 +25,18 @@ updates:
       prefix: "build"
       include: "scope"
 
+  - package-ecosystem: "npm"
+    directory: "/docs"
+    schedule:
+      interval: "monthly"
+    groups:
+      documentation-dependencies:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+
   - package-ecosystem: "gradle"
     directory: "/android-testkit"
     schedule:

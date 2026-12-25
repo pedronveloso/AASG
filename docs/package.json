@@ -12,8 +12,8 @@
     "preview": "astro preview"
   },
   "dependencies": {
-    "@astrojs/starlight": "0.42.1",
-    "astro": "7.4.12",
-    "starlight-md-txt": "0.1.0"
+    "@astrojs/starlight": "0.43.4",
+    "astro": "7.5.3",
+    "starlight-md-txt": "0.2.0"
   }
 }
