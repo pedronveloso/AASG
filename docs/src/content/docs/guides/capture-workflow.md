@@ -18,6 +18,9 @@ aasg capture --all --locale all --theme all --navigation all \
   --device emulator-5554 --non-interactive
 ```
 
+Two locales and two themes make four runs of a capture. With `navigation: all`, the two
+navigation modes make it eight.
+
 ## Collect only fresh declared output
 
 The normal execution path delegates to the configured Gradle test task and reads its

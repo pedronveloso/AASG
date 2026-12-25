@@ -7,6 +7,17 @@ Commands that load an existing configuration accept `--config` or `-c` for an
 `aasg.yaml` path. `aasg init` instead takes an optional destination path. Run `aasg
 --help` or `aasg <command> --help` to see Typer's current option descriptions.
 
+## Common commands
+
+```shell
+aasg init                                   # write a starter aasg.yaml
+aasg config validate                        # check the file
+aasg doctor                                 # check tools and devices
+aasg capture                                # choose captures interactively
+aasg capture home --locale all --theme all  # every variant of one capture
+aasg capture --all --dry-run --non-interactive
+```
+
 ## `aasg init [PATH]`
 
 Writes the starter configuration to `PATH`, defaulting to `aasg.yaml`. It refuses to overwrite an existing file.

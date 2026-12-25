@@ -3,8 +3,55 @@ title: Rendering pipelines
 description: Apply typed, validated image and video operations to captured media.
 ---
 
-A named pipeline is an ordered list of typed operations. Artifacts reference a pipeline
-through a rendition. AASG validates its shape before executing FFmpeg or image work.
+A pipeline is a named, ordered list of operations. An artifact uses one through a
+rendition, so the raw capture and each processed version are published side by side.
+AASG validates the pipeline before doing any image or FFmpeg work.
+
+## Prepare a store screenshot
+
+This pipeline covers an email address, then resizes the image:
+
+```yaml
+captures:
+  home:
+    # label and test as usual
+    artifacts:
+      - id: home
+        type: image
+        metadata: true
+        publish_dir: screenshots/raw/{locale}
+        renditions:
+          - publish_dir: screenshots/store/{locale}
+            pipeline: store-listing
+
+pipelines:
+  store-listing:
+    steps:
+      - type: redact
+        regions: [account-email]
+        mode: solid
+      - type: resize
+        width: 1080
+        height: 1920
+```
+
+`redact` covers named regions, so the test writes their position to a metadata file
+beside the screenshot:
+
+```kotlin
+val media = CaptureOutputPaths.image("home", locale, theme)
+PlatformTestStorageRegistry.getInstance()
+  .openOutputFile(CaptureOutputPaths.metadata(media))
+  .bufferedWriter()
+  .use {
+    it.write(
+      """{"schema": 1, "media": "${media.substringAfterLast('/')}",
+          "regions": {"account-email": {"x": 48, "y": 180, "width": 600, "height": 64}}}"""
+    )
+  }
+```
+
+## Render gestures on a video
 
 ```yaml
 pipelines:

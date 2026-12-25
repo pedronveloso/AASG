@@ -8,14 +8,14 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'AASG',
-      description: 'Deterministic Android capture-to-publish pipelines.',
+      description: 'Turn your Android instrumentation tests into publishable screenshots and video.',
       favicon: '/favicon.svg',
       customCss: ['./src/styles/custom.css'],
       social: [
         { icon: 'github', label: 'GitHub', href: 'https://github.com/pedronveloso/AASG' },
       ],
       sidebar: [
-        { label: 'Overview', link: '/overview/' },
+        { label: 'How AASG works', link: '/overview/' },
         {
           label: 'Get started',
           items: [{ label: 'Quickstart', link: '/getting-started/quickstart/' }],

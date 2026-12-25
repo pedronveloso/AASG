@@ -21,31 +21,80 @@ Released versions are published on [PyPI](https://pypi.org/project/android-autom
 
 ## 1. Write a capture test
 
-Navigate and synchronize inside your app's instrumentation test. When the screen is
-ready, write the media to AndroidX Test Storage:
+The examples use a made-up notes app, `com.example.notes`. Add the testkit to your app
+module, using the same version as `aasg --version`:
 
 ```kotlin
-PlatformTestStorageRegistry.getInstance()
-  .openOutputFile(CaptureOutputPaths.image("home", "en", "light"))
-  .use { output -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, output) }
+androidTestImplementation("io.github.pedronveloso:aasg-testkit:<version>")
 ```
 
-The testkit helper writes `aasg/screenshots/en/home-light.png`, the source path AASG
-infers from the capture ID and variant. Use its `video`, `json`, and `metadata` builders
-for other artifact types and sidecars.
+Then put the app into the state you want and save a screenshot to AndroidX Test Storage:
+
+```kotlin
+package com.example.notes
+
+import android.graphics.Bitmap
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.platform.io.PlatformTestStorageRegistry
+import com.pedronveloso.aasg.testkit.CaptureOutputPaths
+import org.junit.Rule
+import org.junit.Test
+
+class HomeCaptureTest {
+  @get:Rule val composeRule = createAndroidComposeRule<MainActivity>()
+
+  @Test
+  fun captureHome() {
+    val arguments = InstrumentationRegistry.getArguments()
+    val locale = arguments.getString("screenshotLocale", "en")
+    val theme = arguments.getString("screenshotTheme", "light")
+
+    // Apply the locale and theme, and load demo data, the way your tests already do.
+    composeRule.waitForIdle()
+
+    val screenshot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+    PlatformTestStorageRegistry.getInstance()
+      .openOutputFile(CaptureOutputPaths.image("home", locale, theme))
+      .use { screenshot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+  }
+}
+```
+
+The argument names match `locale_argument` and `theme_argument` in the configuration.
+For `en` and `light` the helper writes `aasg/screenshots/en/home-light.png`, which is
+where AASG looks for the capture `home`.
 
 ## 2. Create `aasg.yaml`
 
-From the Android project root, run:
+From the Android project root, run `aasg init` and edit the generated file. A small
+working configuration looks like this:
 
-```shell
-aasg init
+```yaml
+schema: 9
+
+android:
+  test_task: ":app:connectedDebugAndroidTest"
+  additional_output_dir: app/build/outputs/connected_android_test_additional_output
+  locale_argument: screenshotLocale
+  theme_argument: screenshotTheme
+
+variants:
+  locales: {en: English, es: Spanish}
+  themes: {light: Light, dark: Dark}
+
+captures:
+  home:
+    label: Note list
+    test: com.example.notes.HomeCaptureTest
+    artifacts:
+      - id: home
+        type: image
+        publish_dir: screenshots/raw/{locale}
 ```
 
-The generated file is intentionally small. Update the Gradle task, AndroidX Test
-Storage output directory, test class, and publication directories for your project. Read the
-[canonical schema example](../../reference/configuration/#canonical-example) before
-adding variants and pipelines.
+See the [schema reference](../../reference/configuration/) for video, renditions, and
+device frames.
 
 ## 3. Validate before running hardware
 
@@ -73,8 +122,19 @@ Add `--navigation gestural` or `--navigation three-button` only when the selecte
 capture uses `navigation: all`. AASG includes the navigation mode in each generated
 filename, so variants publish separately.
 
-Use `--dry-run` to inspect the selected matrix and commands without invoking Android
-tooling. A real run creates a run manifest and command logs under the configured
+Add `--dry-run` to list the files a run would publish, without touching Android tooling:
+
+```shell
+aasg capture home --locale all --theme all --dry-run --non-interactive
+```
+
+```text
+Planned assets:
+  artifacts/screenshots/raw/en/home-light.png
+  artifacts/screenshots/raw/en/home-dark.png
+  artifacts/screenshots/raw/es/home-light.png
+  artifacts/screenshots/raw/es/home-dark.png
+``` A real run creates a run manifest and command logs under the configured
 run-log root, then prints the generated artifact paths.
 
 Next, learn how [the Android test contract](../../concepts/android-test-contract/) and

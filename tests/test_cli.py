@@ -106,7 +106,7 @@ def test_capture_picker_styles_title_and_description(tmp_path: Path, monkeypatch
 
     assert _prompt_many("Captures", config.captures) == ["home"]
     assert "\x1b[1mHome\x1b[0m" in output.getvalue()
-    assert "\x1b[2m     Current connection and audio path\x1b[0m" in output.getvalue()
+    assert "\x1b[2m     Note list with pinned notes\x1b[0m" in output.getvalue()
 
 
 def test_variant_picker_displays_configured_string_labels(monkeypatch) -> None:  # type: ignore[no-untyped-def]

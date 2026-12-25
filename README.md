@@ -68,9 +68,9 @@ in this capture entry opens its Kotlin or Java declaration:
 
 ```yaml
 captures:
-  advanced-link-cleanup:
-    label: Advanced Mode link cleanup
-    test: app.altsea.feature.screenshots.PlayStoreScreenshotCaptureTest
+  home:
+    label: Note list
+    test: com.example.notes.HomeCaptureTest
 ```
 
 Navigation also supports `Class#method`, comma-separated selectors, nested classes
@@ -127,7 +127,8 @@ uv run python tools/generate_ide_schema.py --check
 The plugin build downloads pinned Studio `2026.1.4.8`. Add
 `-PstudioLocalPath="/path/to/Android Studio.app"` to use an installed copy. The
 [plugin guide](android-studio-plugin/README.md) also covers sandbox launches and
-optional AltSea/Lazulite navigation smoke tests.
+an optional navigation smoke test
+against a real Android project.
 
 When configuration models or editor field descriptions change, run
 `uv run python tools/generate_ide_schema.py` and include the regenerated schema.

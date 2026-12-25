@@ -12,7 +12,7 @@ Artifacts can name a JSON `metadata` sidecar. AASG validates it before using a s
   "schema": 1,
   "media": "home-light.png",
   "regions": {
-    "setup-tips": {"x": 42, "y": 560, "width": 996, "height": 480}
+    "account-email": {"x": 48, "y": 180, "width": 600, "height": 64}
   }
 }
 ```

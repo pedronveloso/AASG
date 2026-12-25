@@ -30,13 +30,14 @@ variants:
 captures:
   home:
     label: Home
-    description: Main screen with the current connection
-    test: com.example.HomeScreenshotCaptureTest
+    description: Note list with pinned notes
+    test: com.example.notes.HomeCaptureTest
     navigation: all
     defaults:
-      - type: role
-        role: android.app.role.BROWSER
-        holders: [com.example.app]
+      - type: permission
+        package: com.example.app
+        permission: android.permission.POST_NOTIFICATIONS
+        state: granted
     arguments: {screenshot: home, notAnnotation: ""}
     artifacts:
       - id: home
