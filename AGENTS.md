@@ -45,10 +45,35 @@ upload, or bundled FFmpeg/device artwork without an explicit product decision.
   generated schema. Maintain descriptions for every schema field in the documentation overlay.
   See the plugin's guidance for editor behavior and schema maintenance commands.
 
+## Pull request review and merge
+
+These rules apply to every pull request an agent opens in this repository, including those from the
+monthly dependency update. An agent asked to open a pull request owns it through to the merge.
+
+1. Wait for the automated review (the `opencode-review` workflow) before merging. It can arrive as a
+   GitHub review, inline threads, or a single comment. If the workflow should have run but failed or
+   posted nothing, re-run it once, then tell the user instead of merging without a review.
+2. Check the first round item by item against the code. Decide which points are accurate, and plan
+   and make an adequate fix for each of those.
+3. Once the fixes are pushed:
+   - Resolve the threads that were addressed, without replying to them.
+   - On a thread judged inaccurate, reply with a short explanation and leave it unresolved.
+   - For a review posted as one comment block, which cannot be resolved, reply once with a bullet
+     for each point that was not addressed and why. If everything was addressed, post nothing.
+4. Write replies that are concise, clear, and natural, as a person would write them. Do not use em
+   dashes or other habits that read as AI-written, and use straight apostrophes (`'`).
+5. Pushing fixes usually triggers another review. Handling the first round is enough. When the
+   regular CI checks pass on the latest commit, merge the pull request without waiting for more
+   input. Ask first if the change still needs a decision from the user.
+
+The review workflow skips draft, fork, and bot-authored pull requests (including Dependabot's), so
+there is no review to wait for on those.
+
 ## Versioning and commits
 
 - Do not create Git commits unless the user explicitly asks. Leave completed changes uncommitted
-  for review; implementing or finishing a task does not authorize a commit.
+  for review; implementing or finishing a task does not authorize a commit. Asking for a pull request
+  authorizes the commits, pushes, and merge that the review process above needs.
 - Follow Semantic Versioning 2.0.0 for releases. Before 1.0.0, incompatible public-interface
   changes increment the minor version; backwards-compatible fixes increment the patch version.
 - Bump the shared application version only when shipped AASG or Android testkit code, or a
