@@ -134,7 +134,9 @@ Planned assets:
   artifacts/screenshots/raw/en/home-dark.png
   artifacts/screenshots/raw/es/home-light.png
   artifacts/screenshots/raw/es/home-dark.png
-``` A real run creates a run manifest and command logs under the configured
+```
+
+A real run creates a run manifest and command logs under the configured
 run-log root, then prints the generated artifact paths.
 
 Next, learn how [the Android test contract](../../concepts/android-test-contract/) and
