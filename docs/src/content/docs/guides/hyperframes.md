@@ -23,7 +23,8 @@ The export reads the [asset index](../../reference/asset-index/) and writes:
 `--capture`, `--locale`, and `--theme` narrow the export, and `--dry-run` lists the files
 without writing them. The export overwrites its own files and leaves everything else
 alone, including files from earlier exports that the new one no longer lists. It stops if
-a published file no longer matches the index.
+a published file no longer matches the index. Files are written one at a time, so if a
+write fails partway, for example on a full disk, run the export again.
 
 ## Swap media per variant
 
@@ -46,6 +47,8 @@ npx hyperframes render --batch aasg/rows.json --strict-variables --output "rende
 A composition's total duration cannot be a variable. If recordings differ in length
 between variants, size the composition for the longest one. If a row lacks an asset that
 other rows have, the export warns, because that render would fall back to the default.
+
+JSON artifacts are copied and listed in `aasg/media.json`, but have no variable to bind.
 
 ## Gestures and regions
 

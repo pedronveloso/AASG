@@ -36,6 +36,8 @@ def read_index(artifact_root: Path) -> list[dict[str, Any]]:
         for asset in assets
     ):
         raise ValueError("invalid asset index")
+    if len({asset["path"] for asset in assets}) != len(assets):
+        raise ValueError("duplicate paths in the asset index")
     return assets
 
 

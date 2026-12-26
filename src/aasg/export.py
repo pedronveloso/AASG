@@ -76,7 +76,9 @@ def export_hyperframes(
                 "duration_seconds",
             )
         }
-        record = {"variable": variable, "src": relative, **record}
+        # JSON artifacts are data to read, so they get no variable to bind.
+        bound = {} if asset["type"] == "json" else {"variable": variable}
+        record = {**bound, "src": relative, **record}
         if asset.get("metadata"):
             sidecar = resolve_inside(artifact_root, asset["metadata"])
             record.update(_semantics(sidecar, asset))
@@ -232,9 +234,19 @@ def _semantics(sidecar: Path, asset: dict[str, Any]) -> dict[str, Any]:
         metadata = SemanticMetadata.model_validate_json(sidecar.read_bytes())
     except (OSError, ValueError) as error:
         raise ProcessingError(f"Invalid semantic metadata: {asset['metadata']}") from error
-    space = metadata.coordinate_space or GestureCoordinateSpace(
-        width=asset["width"], height=asset["height"], origin="top-left"
-    )
+    if metadata.media != Path(asset["path"]).name:
+        raise ProcessingError(
+            f"Semantic metadata {asset['metadata']} describes {metadata.media!r}, "
+            f"not {asset['path']}"
+        )
+    if not metadata.regions and not metadata.gestures:
+        return {}
+    space = metadata.coordinate_space
+    if space is None:
+        width, height = asset.get("width"), asset.get("height")
+        if not (isinstance(width, int) and isinstance(height, int) and width > 0 and height > 0):
+            raise ProcessingError(f"No frame size to place regions in: {asset['path']}")
+        space = GestureCoordinateSpace(width=width, height=height, origin="top-left")
 
     def percent(value: int, extent: int) -> float:
         return round(value * 100 / extent, 3)

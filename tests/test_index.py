@@ -6,12 +6,14 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 from conftest import write_config
 from test_runs import FakeGradle, add_rendition, capture_all, gradle, invoke, runner
 
 from aasg.android import CommandResult
 from aasg.cli import app
+from aasg.index import read_index as load_index
 
 __all__ = ["gradle"]  # re-exported pytest fixture
 
@@ -51,6 +53,50 @@ def test_partial_runs_keep_other_variants_and_drop_missing_files(
     (tmp_path / "artifacts/screenshots/raw/en/home-light.png").unlink()
     assert capture_all(path, "--theme", "dark").exit_code == 0
     assert [asset["theme"] for asset in read_index(tmp_path)] == ["dark"]
+
+
+def test_missing_sidecars_are_unlisted(tmp_path: Path, gradle: FakeGradle) -> None:
+    path = write_config(tmp_path)
+    assert capture_all(path).exit_code == 0
+    index = tmp_path / "artifacts" / "aasg-index.json"
+    data = json.loads(index.read_text())
+    data["assets"][1]["metadata"] = "screenshots/raw/en/gone.metadata.json"
+    index.write_text(json.dumps(data))
+
+    assert capture_all(path, "--theme", "dark").exit_code == 0
+
+    assert [asset["metadata"] for asset in read_index(tmp_path)] == [None, None]
+
+
+def test_rebuild_warning_survives_a_failed_publication(
+    tmp_path: Path, gradle: FakeGradle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = write_config(tmp_path)
+    index = tmp_path / "artifacts" / "aasg-index.json"
+    index.parent.mkdir(parents=True)
+    index.write_text("{")
+
+    def fail(source: Path, destination: Path) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("aasg.capture.publish_atomically", fail)
+
+    result = capture_all(path, "--theme", "light")
+
+    assert result.exit_code != 0
+    assert "Rebuilt the unreadable asset index" in result.stderr
+
+
+def test_index_with_duplicate_paths_is_rejected(tmp_path: Path, gradle: FakeGradle) -> None:
+    path = write_config(tmp_path)
+    assert capture_all(path, "--theme", "light").exit_code == 0
+    index = tmp_path / "artifacts" / "aasg-index.json"
+    data = json.loads(index.read_text())
+    data["assets"] *= 2
+    index.write_text(json.dumps(data))
+
+    with pytest.raises(ValueError, match="duplicate paths"):
+        load_index(tmp_path / "artifacts")
 
 
 def test_unreadable_index_is_rebuilt_with_a_warning(tmp_path: Path, gradle: FakeGradle) -> None:
