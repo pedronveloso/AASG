@@ -522,7 +522,9 @@ class CaptureRunner:
                     succeeded += 1
                 else:
                     failed += 1
-                self._report_result(report, position, variant, run_root)
+                self._report_result(
+                    report, position, variant, run_root / "commands" / f"{key.name}.log"
+                )
         except KeyboardInterrupt as error:
             interruption = error
         finally:
@@ -1066,7 +1068,7 @@ class CaptureRunner:
                 failed += 1
             manifest["variants"].append(variant)
             self._write_manifest(run_root, manifest)
-            self._report_result(report, position, variant, run_root)
+            self._report_result(report, position, variant)
         exit_code = max(
             (int(variant.get("exit_code", 0)) for variant in manifest["variants"]), default=0
         )
@@ -1089,7 +1091,10 @@ class CaptureRunner:
 
     @staticmethod
     def _report_result(
-        report: Progress, position: str, variant: dict[str, Any], run_root: Path
+        report: Progress,
+        position: str,
+        variant: dict[str, Any],
+        log_path: Path | None = None,
     ) -> None:
         duration = variant.get("duration_seconds")
         timing = f" ({duration:.1f}s)" if isinstance(duration, float) else ""
@@ -1097,8 +1102,7 @@ class CaptureRunner:
             report(f"{position} succeeded{timing}")
             return
         report(f"{position} failed{timing}: {variant.get('error', 'unknown error')}")
-        log_path = run_root / "commands" / f"{VariantKey.from_record(variant).name}.log"
-        if log_path.is_file():
+        if log_path is not None and log_path.is_file():
             report(f"  Log: {log_path}")
 
     @staticmethod
