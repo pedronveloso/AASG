@@ -242,6 +242,8 @@ def validate_publication_paths(config: AasgConfig, config_path: Path) -> None:
                             )
                             for rendition in artifact.renditions
                         )
+                        if artifact.metadata:
+                            paths.append(metadata_path(paths[0]))
                         owner = f"{capture_id}/{artifact.id}/{locale}/{theme}/{navigation}"
                         for relative in paths:
                             destination = resolve_inside(artifact_root, relative)

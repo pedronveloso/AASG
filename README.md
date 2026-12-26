@@ -27,6 +27,16 @@ The site is initially served from GitHub Pages. It will move to
 - A project Gradle wrapper
 - FFmpeg and FFprobe
 
+## Use from agents and video tools
+
+`aasg list --json` describes what a project can capture, `aasg schema` prints the
+configuration schema, and `--json` gives machine-readable results and errors. Every
+published asset is listed with its variant, dimensions, and duration in `aasg-index.json`
+under the artifact root. Validated metadata sidecars are published beside their media, and
+each source entry points to its sidecar. See the
+[CLI reference](https://pedronveloso.github.io/AASG/reference/cli/) and the
+[asset index](https://pedronveloso.github.io/AASG/reference/asset-index/).
+
 ## Install and run
 
 ```shell
@@ -136,7 +146,7 @@ against a real Android project.
 
 When configuration models or editor field descriptions change, run
 `uv run python tools/generate_ide_schema.py` and include the regenerated schema.
-Maintain descriptions in `android-studio-plugin/schema-descriptions.json`; CI checks
+Maintain descriptions in `src/aasg/schema_descriptions.json`; CI checks
 schema drift and documentation coverage. Python remains the source of truth for
 the YAML contract and semantic validation.
 

@@ -18,7 +18,7 @@ capture commands from the plugin.
 - `src/main/kotlin/` contains schema attachment, references, completion, and inspections.
 - `src/main/resources/META-INF/plugin.xml` declares plugin extensions and dependencies.
 - `src/main/resources/schemas/aasg.schema.json` is generated and checked in.
-- `schema-descriptions.json` maintains documentation for every configuration field.
+- `../src/aasg/schema_descriptions.json` maintains documentation for every configuration field.
 - `src/test/kotlin/` contains IDE fixtures, including an optional real-project smoke test.
 - `gradle.properties` pins the independent plugin version and Android Studio dependency.
 - `build/distributions/` contains the installable ZIP; `build/reports/` contains check reports.

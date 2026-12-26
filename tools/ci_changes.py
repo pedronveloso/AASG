@@ -29,6 +29,8 @@ METADATA = {
 }
 SCHEMA = {
     "src/aasg/models.py",
+    "src/aasg/schema.py",
+    "src/aasg/schema_descriptions.json",
     "tools/generate_ide_schema.py",
     "tests/test_ide_schema.py",
     "pyproject.toml",
