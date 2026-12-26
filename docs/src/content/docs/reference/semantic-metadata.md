@@ -3,7 +3,7 @@ title: Semantic metadata
 description: Versioned sidecar data for named regions and video gesture timelines.
 ---
 
-Artifacts can name a JSON `metadata` sidecar. AASG validates it before using a semantic region for crop/redaction or a gesture timeline for a video overlay.
+Artifacts can name a JSON `metadata` sidecar. AASG validates it when the artifact is collected, and an invalid sidecar fails that variant even if no pipeline reads it. Valid sidecars are published beside the captured source and listed in the [asset index](../asset-index/).
 
 ## Schema 1: image regions
 

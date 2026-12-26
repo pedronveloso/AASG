@@ -72,6 +72,9 @@ def update_index(
         and tuple(asset.get(field) for field in VariantKey._fields) != key
         and (artifact_root / asset["path"]).is_file()
     ]
+    for asset in assets:
+        if asset.get("metadata") and not (artifact_root / asset["metadata"]).is_file():
+            asset["metadata"] = None
     assets.extend(entries)
     document = {
         "schema": INDEX_SCHEMA_VERSION,
