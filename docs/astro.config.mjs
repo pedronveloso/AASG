@@ -27,6 +27,7 @@ export default defineConfig({
             { label: 'Capture workflow', link: '/guides/capture-workflow/' },
             { label: 'Android Studio plugin', link: '/guides/android-studio/' },
             { label: 'Rendering pipelines', link: '/guides/rendering/' },
+            { label: 'HyperFrames export', link: '/guides/hyperframes/' },
             { label: 'Device frames and licensing', link: '/guides/device-frames/' },
           ],
         },

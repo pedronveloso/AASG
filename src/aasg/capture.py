@@ -1075,11 +1075,11 @@ class CaptureRunner:
         captures = set(config.captures)
         # Unlist the variant first, so a failed publication never leaves stale checksums.
         warning = update_index(artifact_root, key, [], captures)
+        if warning:
+            report(warning)
         for source, destination in publications:
             publish_atomically(source, destination)
         update_index(artifact_root, key, indexed, captures)
-        if warning:
-            report(warning)
 
     @staticmethod
     def _sidecar_for(metadata_path: Path, media_name: str, staging_root: Path) -> Path:

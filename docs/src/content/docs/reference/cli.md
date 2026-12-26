@@ -97,10 +97,16 @@ the [asset index](../asset-index/).
 
 Prints the JSON Schema of `aasg.yaml`, including field descriptions. It needs no project.
 
+## `aasg export hyperframes DIRECTORY`
+
+Copies published assets into an existing HyperFrames project and writes batch rows and
+variable declarations. Options: `--capture` (ID or group), `--locale`, `--theme`,
+`--dry-run`, and `--json`. See [HyperFrames export](../../guides/hyperframes/).
+
 ## JSON output
 
-`config validate`, `doctor`, `init`, `list`, `capture`, `render`, `process`, and the
-`frames` commands accept `--json`. Standard output then carries only JSON; progress,
+`config validate`, `doctor`, `init`, `list`, `capture`, `render`, `process`, `export`,
+and the `frames` commands accept `--json`. Standard output then carries only JSON; progress,
 prompts, and `--verbose` tool output go to standard error. Invalid command-line usage,
 such as an unknown option, is still reported as text.
 

@@ -14,6 +14,7 @@ configuration schema 9 and the current published documentation.
 - [Android test contract](https://pedronveloso.github.io/AASG/concepts/android-test-contract.md.txt): Responsibilities and AndroidX Test Storage.
 - [Capture workflow](https://pedronveloso.github.io/AASG/guides/capture-workflow.md.txt): Capture matrix, staging, manifests, and output safety.
 - [Rendering pipelines](https://pedronveloso.github.io/AASG/guides/rendering.md.txt): Typed image and video operations.
+- [HyperFrames export](https://pedronveloso.github.io/AASG/guides/hyperframes.md.txt): Copy published assets into a video project.
 - [Device frames and licensing](https://pedronveloso.github.io/AASG/guides/device-frames.md.txt): Frame sources and provenance.
 - [aasg.yaml schema](https://pedronveloso.github.io/AASG/reference/configuration.md.txt): Complete configuration reference and canonical example.
 - [CLI reference](https://pedronveloso.github.io/AASG/reference/cli.md.txt): Commands and options.
