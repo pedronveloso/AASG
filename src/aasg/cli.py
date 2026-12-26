@@ -50,6 +50,7 @@ from aasg.errors import (
     ExitCode,
     PrerequisiteError,
 )
+from aasg.export import export_hyperframes
 from aasg.frames import (
     cache_root,
     frame_cache_available,
@@ -80,6 +81,8 @@ config_app = typer.Typer(help="Validate and inspect project configuration.")
 frames_app = typer.Typer(help="Inspect and cache device-frame assets.")
 app.add_typer(config_app, name="config")
 app.add_typer(frames_app, name="frames")
+export_app = typer.Typer(help="Copy published assets into video tool projects.")
+app.add_typer(export_app, name="export")
 console = Console(stderr=True)
 NAVIGATION_CHOICES = {
     "gestural": "Gesture navigation",
@@ -845,6 +848,55 @@ def process_media(
                 console.print(f"Wrote [bold]{output}[/bold]")
     except Exception as error:
         _fail(error, json_output)
+
+
+@export_app.command("hyperframes")
+def export_to_hyperframes(
+    destination: Annotated[
+        Path, typer.Argument(help="HyperFrames project directory.", file_okay=False)
+    ],
+    config_path: ConfigOption = Path("aasg.yaml"),
+    capture_ids: Annotated[
+        list[str] | None, typer.Option("--capture", help="Capture ID or group.")
+    ] = None,
+    locales: Annotated[list[str] | None, typer.Option("--locale")] = None,
+    themes: Annotated[list[str] | None, typer.Option("--theme")] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
+    json_output: JsonOption = False,
+) -> None:
+    """Copy published assets into a HyperFrames project with batch rows and variables."""
+    try:
+        config = load_config(config_path)
+        if not destination.is_dir():
+            raise ConfigurationError(f"HyperFrames project directory does not exist: {destination}")
+        result = export_hyperframes(
+            config,
+            config_path,
+            destination,
+            captures=expand_capture_ids(config, capture_ids or [], not capture_ids),
+            locales=expand_variant_ids(locales or [], config.variants.locales, name="locales"),
+            themes=expand_variant_ids(themes or [], config.variants.themes, name="themes"),
+            dry_run=dry_run,
+        )
+    except Exception as error:
+        _fail(error, json_output)
+    if json_output:
+        _emit(
+            {
+                "destination": str(destination),
+                "dry_run": dry_run,
+                "files": result.files,
+                "rows": len(result.rows),
+                "warnings": result.warnings,
+            }
+        )
+        return
+    for warning in result.warnings:
+        _progress(f"Warning: {warning}")
+    for name in result.files:
+        console.print(f"  {name}", markup=False)
+    verb = "Would export" if dry_run else "Exported"
+    console.print(f"{verb} {len(result.files)} file(s), {len(result.rows)} batch row(s)")
 
 
 @frames_app.command("list")

@@ -37,6 +37,10 @@ each source entry points to its sidecar. See the
 [CLI reference](https://pedronveloso.github.io/AASG/reference/cli/) and the
 [asset index](https://pedronveloso.github.io/AASG/reference/asset-index/).
 
+`aasg export hyperframes <project>` copies published media into a
+[HyperFrames](https://hyperframes.heygen.com/) project with batch rows and variables. See
+[HyperFrames export](https://pedronveloso.github.io/AASG/guides/hyperframes/).
+
 ## Install and run
 
 ```shell
