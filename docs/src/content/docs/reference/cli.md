@@ -22,7 +22,8 @@ aasg render                                 # re-render the last run, no device
 
 ## `aasg init [PATH]`
 
-Writes the starter configuration to `PATH`, defaulting to `aasg.yaml`. It refuses to overwrite an existing file.
+Writes the starter configuration to `PATH`, defaulting to `aasg.yaml`. It refuses to
+overwrite an existing file.
 
 ## `aasg config validate`
 
@@ -50,7 +51,10 @@ Runs selected capture IDs or groups. Use `--all` to select every capture. Import
 | `--dry-run` | Resolve the matrix and commands without running tooling. |
 | `--json` | Emit selected assets and run data as JSON. |
 
-Without explicit arguments, an interactive run can reuse its previous capture and variant selection, whether or not that run succeeded. The device is always resolved from the current ADB list unless `--device` is supplied. That state is outside the project directory.
+Without explicit arguments, an interactive run can reuse its previous capture and
+variant selection, whether or not that run succeeded. The device is always resolved from
+the current ADB list unless `--device` is supplied. That state is outside the project
+directory.
 
 Progress and failure details are written to standard error. Missing FFprobe, FFmpeg
 encoders, or device frames stop the command before anything is captured.
@@ -64,7 +68,9 @@ output. See [the capture workflow](../../guides/capture-workflow/#re-render-with
 
 ## `aasg process PIPELINE INPUT`
 
-Applies a named pipeline to an existing file. Use `--output` for the target, `--metadata` for semantic metadata, and `--theme` when a theme-keyed background requires it. `--dry-run` prints the planned renderer commands.
+Applies a named pipeline to an existing file. Use `--output` for the target,
+`--metadata` for semantic metadata, and `--theme` when a theme-keyed background requires
+it. `--dry-run` prints the planned renderer commands.
 
 The `--output` suffix must be `.png`, `.jpg`, or `.jpeg` for images, or `.mp4`, `.mov`, `.mkv`, or
 `.webm` for videos. When encoding, PNG uses FFmpeg's `png` encoder, JPEG uses `mjpeg`, WebM uses

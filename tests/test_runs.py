@@ -206,3 +206,122 @@ def test_interrupted_preparation_persists_a_manifest(tmp_path: Path, gradle: Fak
 
     assert result.exit_code == 130
     assert manifests(tmp_path)[-1]["result"]["exit_code"] == 130
+
+
+def test_sigterm_during_setup_finalizes_the_manifest(
+    tmp_path: Path, gradle: FakeGradle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = write_config(tmp_path)
+    data = yaml.safe_load(path.read_text())
+    data["captures"]["home"]["navigation"] = "gestural"
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+    monkeypatch.setattr(
+        "aasg.capture.active_user", lambda *args: os.kill(os.getpid(), signal.SIGTERM)
+    )
+
+    result = capture_all(path, "--theme", "light")
+
+    assert result.exit_code == 130
+    latest = manifests(tmp_path)[-1]
+    assert latest["interrupted"] is True
+    assert latest["result"]["exit_code"] == 130
+    assert gradle.themes == []
+
+
+def test_sigterm_during_render_finalizes_the_manifest(
+    tmp_path: Path, gradle: FakeGradle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = write_config(tmp_path)
+    assert capture_all(path, "--theme", "light").exit_code == 0
+    monkeypatch.setattr(
+        "aasg.capture.publish_atomically", lambda *args: os.kill(os.getpid(), signal.SIGTERM)
+    )
+
+    result = invoke("render", path)
+
+    assert result.exit_code == 130
+    assert manifests(tmp_path)[-1]["result"]["exit_code"] == 130
+
+
+@pytest.mark.parametrize("locale", ["fr", "../../../.."])
+def test_render_rejects_variants_that_are_not_configured(
+    tmp_path: Path, gradle: FakeGradle, locale: str
+) -> None:
+    path = write_config(tmp_path)
+    assert capture_all(path, "--theme", "light").exit_code == 0
+    run_id = manifests(tmp_path)[-1]["run_id"]
+    manifest_path = tmp_path / "artifacts" / "aasg" / "runs" / run_id / "run.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["planned"][0]["locale"] = locale
+    # Give the edited key a staged directory so it reaches the configuration check.
+    staged = manifest_path.parent / "staging" / "home" / "ignore" / locale / "light" / "raw"
+    staged.mkdir(parents=True, exist_ok=True)
+    manifest_path.write_text(json.dumps(manifest))
+
+    result = invoke("render", path, run_id, "--json")
+
+    assert result.exit_code != 0
+    assert "is no longer configured" in result.stderr
+    assert json.loads(result.stdout)["failed"] == 1
+
+
+def test_failed_rejects_variants_removed_from_the_configuration(
+    tmp_path: Path, gradle: FakeGradle
+) -> None:
+    path = write_config(tmp_path)
+    gradle.failing_themes = {"dark"}
+    capture_all(path, "--theme", "all")
+    data = yaml.safe_load(path.read_text())
+    del data["variants"]["themes"]["dark"]
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+
+    result = invoke("capture", path, "--failed")
+
+    assert result.exit_code != 0
+    assert "no longer configured: home-ignore-en-dark" in result.stderr
+
+
+def test_missing_encoder_fails_before_any_capture(
+    tmp_path: Path, gradle: FakeGradle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = write_config(tmp_path)
+    add_rendition(path, [{"type": "resize", "width": 4, "height": 4}])
+    monkeypatch.setattr("aasg.preflight.shutil.which", lambda _: None)
+
+    result = capture_all(path, "--theme", "light")
+
+    assert result.exit_code != 0
+    assert "ffprobe is missing" in result.stderr
+    assert "ffmpeg missing" in result.stderr
+    assert gradle.themes == []
+
+
+def test_render_skips_variants_without_staged_media(tmp_path: Path, gradle: FakeGradle) -> None:
+    path = write_config(tmp_path)
+    gradle.failing_themes = {"dark"}
+    capture_all(path, "--theme", "all")
+
+    result = invoke("render", path, "--json")
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["succeeded"] == 1
+
+
+def test_failed_reruns_only_the_failed_navigation_modes(tmp_path: Path, gradle: FakeGradle) -> None:
+    path = write_config(tmp_path)
+    data = yaml.safe_load(path.read_text())
+    data["captures"]["home"]["navigation"] = "all"
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+    planned = capture_all(path, "--theme", "light", "--navigation", "all", "--dry-run")
+    assert planned.exit_code == 0, planned.output
+    run_root = next((tmp_path / "artifacts" / "aasg" / "runs").iterdir())
+    manifest = json.loads((run_root / "run.json").read_text())
+    # Turn the planned matrix into a real run in which only gesture navigation succeeded.
+    manifest["dry_run"] = False
+    manifest["variants"] = [{**manifest["planned"][0], "status": "succeeded"}]
+    (run_root / "run.json").write_text(json.dumps(manifest))
+
+    result = invoke("capture", path, "--failed", "--dry-run")
+
+    assert result.exit_code == 0, result.output
+    assert [key["navigation"] for key in manifests(tmp_path)[-1]["planned"]] == ["three-button"]

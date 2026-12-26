@@ -193,6 +193,17 @@ def planned_variants(config: AasgConfig, selection: Selection) -> list[VariantKe
     return planned
 
 
+def configured_variants(config: AasgConfig) -> set[VariantKey]:
+    """Every variant the current configuration can produce."""
+    everything = Selection(
+        list(config.captures),
+        list(config.variants.locales),
+        list(config.variants.themes),
+        ["gestural", "three-button"],
+    )
+    return set(planned_variants(config, everything))
+
+
 def selection_for(variants: list[VariantKey]) -> Selection:
     navigation = [
         cast(NavigationMode, key.navigation) for key in variants if key.navigation != "ignore"
@@ -234,6 +245,36 @@ class CaptureRunner:
         verbose: bool = False,
         progress: Progress | None = None,
     ) -> CaptureOutcome:
+        started: list[tuple[Path, dict[str, Any]]] = []
+        try:
+            return self._run_matrix(
+                config=config,
+                config_path=config_path,
+                device=device,
+                selection=selection,
+                dry_run=dry_run,
+                verbose=verbose,
+                progress=progress,
+                started=started,
+            )
+        except KeyboardInterrupt:
+            for run_root, manifest in started:
+                if "result" not in manifest:
+                    self._write_interrupted(run_root, manifest)
+            raise
+
+    def _run_matrix(
+        self,
+        *,
+        config: AasgConfig,
+        config_path: Path,
+        device: Device,
+        selection: Selection,
+        dry_run: bool = False,
+        verbose: bool = False,
+        progress: Progress | None,
+        started: list[tuple[Path, dict[str, Any]]],
+    ) -> CaptureOutcome:
         report: Progress = progress or (lambda _: None)
         project_root = config_path.resolve().parent
         artifact_root = project_path(config_path, config.project.artifact_root)
@@ -267,6 +308,7 @@ class CaptureRunner:
         }
         # Written early so a killed run can still be rerun with --failed.
         self._write_manifest(run_root, manifest)
+        started.append((run_root, manifest))
         succeeded = 0
         failed = 0
         env = {"ANDROID_SERIAL": device.serial}
@@ -460,21 +502,6 @@ class CaptureRunner:
                     manifest["prepare_duration_seconds"] = result.duration_seconds
                     if result.returncode:
                         raise CaptureError("Gradle preparation failed; see prepare.log")
-                except KeyboardInterrupt:
-                    if navigation is not None:
-                        navigation_manifest["restoration"] = {"status": "unchanged"}
-                    if show_taps is not None:
-                        show_taps_manifest["restoration"] = {"status": "unchanged"}
-                    manifest["interrupted"] = True
-                    manifest["completed_at"] = datetime.now(UTC).isoformat()
-                    manifest["assets"] = []
-                    manifest["result"] = {
-                        "succeeded": 0,
-                        "failed": 0,
-                        "exit_code": int(ExitCode.INTERRUPTED),
-                    }
-                    self._write_manifest(run_root, manifest)
-                    raise
                 except Exception as error:
                     code = self._error_code(error)
                     manifest["prepare_error"] = redact_error(error, device.serial)
@@ -1035,14 +1062,16 @@ class CaptureRunner:
         }
         succeeded = 0
         failed = 0
+        configured = configured_variants(config)
         for number, key in enumerate(variants, start=1):
             position = f"[{number}/{len(variants)}] {key.name}"
             report(position)
             variant: dict[str, Any] = {**key._asdict(), "status": "failed", "artifacts": []}
             try:
-                capture = config.captures.get(key.capture)
-                if capture is None:
-                    raise ConfigurationError(f"Capture {key.capture!r} is no longer configured")
+                # Manifest values only become paths once they match the configuration.
+                if key not in configured:
+                    raise ConfigurationError(f"Variant {key.name!r} is no longer configured")
+                capture = config.captures[key.capture]
                 staged, publications = self._collect_variant(
                     config,
                     config_path,
@@ -1062,6 +1091,9 @@ class CaptureRunner:
                         publish_atomically(source, destination)
                 variant["status"] = "succeeded"
                 succeeded += 1
+            except KeyboardInterrupt:
+                self._write_interrupted(run_root, manifest)
+                raise
             except Exception as error:  # render the remaining variants
                 variant["error"] = redact_error(error)
                 variant["exit_code"] = self._error_code(error)
@@ -1114,6 +1146,23 @@ class CaptureRunner:
         if isinstance(error, AasgError):
             return int(error.exit_code)
         return int(ExitCode.PROCESSING_FAILED)
+
+    def _write_interrupted(self, run_root: Path, manifest: dict[str, Any]) -> None:
+        """Finalize a run stopped before it could report its own result."""
+        for name in ("navigation", "defaults", "show_taps"):
+            restoration = manifest.get(name, {}).get("restoration", {})
+            if restoration.get("status") == "pending":
+                restoration["status"] = "unchanged"
+        statuses = [variant.get("status") for variant in manifest["variants"]]
+        manifest["interrupted"] = True
+        manifest["completed_at"] = datetime.now(UTC).isoformat()
+        manifest.setdefault("assets", [])
+        manifest["result"] = {
+            "succeeded": statuses.count("succeeded"),
+            "failed": statuses.count("failed"),
+            "exit_code": int(ExitCode.INTERRUPTED),
+        }
+        self._write_manifest(run_root, manifest)
 
     @staticmethod
     def _write_manifest(run_root: Path, manifest: dict[str, Any]) -> None:

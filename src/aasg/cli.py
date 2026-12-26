@@ -32,11 +32,11 @@ from aasg.capture import (
     CaptureOutcome,
     CaptureRunner,
     Selection,
+    configured_variants,
     expand_capture_ids,
     expand_navigation_modes,
     expand_variant_ids,
     has_selectable_navigation,
-    planned_variants,
     renderable_variants,
     selection_for,
 )
@@ -566,15 +566,7 @@ def _failed_selection(config: AasgConfig, config_path: Path) -> tuple[Path, Sele
     variants = unfinished_variants(manifest)
     if not variants:
         return run_root, None
-    configured = planned_variants(
-        config,
-        Selection(
-            list(config.captures),
-            list(config.variants.locales),
-            list(config.variants.themes),
-            list(NAVIGATION_MODES),
-        ),
-    )
+    configured = configured_variants(config)
     stale = [key.name for key in variants if key not in configured]
     if stale:
         raise ConfigurationError(

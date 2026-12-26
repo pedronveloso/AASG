@@ -58,7 +58,8 @@ place.
 Each real run writes a versioned manifest and redacted logs under `project.run_log_root`.
 The manifest records the configuration, selection, device model/API, setting changes,
 checksums, renderer commands, and frame provenance. Manifest schema 6 records the run
-`kind` (`capture` or `render`), whether it was a `dry_run`, and the `planned` variants.
+`kind` (`capture` or `render`), whether it was a `dry_run`, and the `planned` variants. A
+render also records its `source_run`.
 
 Ctrl-C and `SIGTERM`, as sent by a cancelled CI job, both stop the running command,
 restore managed device settings, and write the manifest.
@@ -73,6 +74,9 @@ aasg render                                  # the last capture run
 aasg render 20260101T120000Z-1a2b3c4d        # a specific run directory
 ```
 
+Runs written before AASG 0.16.0 are not picked up by default, by `render` or
+`capture --failed`. Pass their ID to `render` to use them.
+
 `render` validates the staged media, applies the current configuration, and publishes
 the raw and rendered files as a capture would. Variants with no staged media, such as
 those whose test failed, are left alone. Rendering an older run replaces newer published
@@ -82,8 +86,8 @@ earlier runs by ID when you need their variants too.
 ## Use selection deliberately
 
 Interactive runs remember the last capture, locale, theme, and navigation selections
-outside the project, including those of failed and interrupted runs. Without `--device`, AASG uses the sole online
-ADB-authorized device or emulator, or lists the online devices for an interactive
-choice. With multiple online devices, automation must pass `--device` alongside
-`--non-interactive`. Use `--dry-run` before a large matrix to inspect it without
-calling Android tooling.
+outside the project, including those of failed and interrupted runs. Without `--device`,
+AASG uses the sole online ADB-authorized device or emulator, or lists the online devices
+for an interactive choice. With multiple online devices, automation must pass `--device`
+alongside `--non-interactive`. Use `--dry-run` before a large matrix to inspect it
+without calling Android tooling.
