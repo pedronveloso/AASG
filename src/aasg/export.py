@@ -178,16 +178,16 @@ def _rows(media: list[dict[str, Any]]) -> list[dict[str, str]]:
             name = "-".join(part for part in (locale, theme, navigation) if part != "ignore")
             row = {"name": name, "locale": locale, "theme": theme, "navigation": navigation}
             for item in media:
-                if (
+                applies = (
                     item["type"] != "json"
                     and (item["locale"], item["theme"]) == (locale, theme)
                     and item["navigation"] in {navigation, "ignore"}
-                ):
-                    if row.setdefault(item["variable"], item["src"]) != item["src"]:
-                        raise ConfigurationError(
-                            f"Row {name} has two assets named {item['variable']!r}; "
-                            "capture again to refresh the asset index"
-                        )
+                )
+                if applies and row.setdefault(item["variable"], item["src"]) != item["src"]:
+                    raise ConfigurationError(
+                        f"Row {name} has two assets named {item['variable']!r}; "
+                        "capture again to refresh the asset index"
+                    )
             if any(other["name"] == name for other in rows):
                 raise ConfigurationError(
                     f"Locale and theme IDs produce the same row name twice: {name!r}"
