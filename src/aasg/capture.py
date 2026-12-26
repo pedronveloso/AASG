@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -46,6 +47,10 @@ from aasg.config import (
 from aasg.errors import AasgError, CaptureError, ConfigurationError, ExitCode, PrerequisiteError
 from aasg.media import MediaProcessor, probe
 from aasg.models import AasgConfig, ArtifactConfig, CaptureConfig, CaptureDefault, NavigationMode
+from aasg.runs import VariantKey
+
+Progress = Callable[[str], None]
+Locate = Callable[[str], Path]
 
 
 @dataclass(frozen=True)
@@ -54,6 +59,8 @@ class Selection:
     locales: list[str]
     themes: list[str]
     navigation_modes: list[NavigationMode] = field(default_factory=list)
+    only: frozenset[VariantKey] | None = None
+    """Restrict the matrix to these variants, as when rerunning failures."""
 
 
 @dataclass(frozen=True)
@@ -171,6 +178,58 @@ def required_defaults(config: AasgConfig, selection: Selection) -> list[CaptureD
     ]
 
 
+def planned_variants(config: AasgConfig, selection: Selection) -> list[VariantKey]:
+    planned: list[VariantKey] = []
+    for capture_id in selection.captures:
+        capture = config.captures[capture_id]
+        locales = [v for v in selection.locales if capture.locales is None or v in capture.locales]
+        themes = [v for v in selection.themes if capture.themes is None or v in capture.themes]
+        for navigation_mode in capture_navigation_modes(capture, selection):
+            for locale in locales:
+                for theme in themes:
+                    key = VariantKey(capture_id, navigation_mode or "ignore", locale, theme)
+                    if selection.only is None or key in selection.only:
+                        planned.append(key)
+    return planned
+
+
+def configured_variants(config: AasgConfig) -> set[VariantKey]:
+    """Every variant the current configuration can produce."""
+    everything = Selection(
+        list(config.captures),
+        list(config.variants.locales),
+        list(config.variants.themes),
+        ["gestural", "three-button"],
+    )
+    return set(planned_variants(config, everything))
+
+
+def selection_for(variants: list[VariantKey]) -> Selection:
+    navigation = [
+        cast(NavigationMode, key.navigation) for key in variants if key.navigation != "ignore"
+    ]
+    return Selection(
+        list(dict.fromkeys(key.capture for key in variants)),
+        list(dict.fromkeys(key.locale for key in variants)),
+        list(dict.fromkeys(key.theme for key in variants)),
+        list(dict.fromkeys(navigation)),
+        frozenset(variants),
+    )
+
+
+def staging_path(run_root: Path, key: VariantKey) -> Path:
+    return run_root / "staging" / key.capture / key.navigation / key.locale / key.theme
+
+
+def renderable_variants(run_root: Path, manifest: dict[str, Any]) -> list[VariantKey]:
+    records = manifest.get("planned") or manifest.get("variants", [])
+    return [
+        key
+        for key in map(VariantKey.from_record, records)
+        if (staging_path(run_root, key) / "raw").is_dir()
+    ]
+
+
 class CaptureRunner:
     def __init__(self, processor: MediaProcessor | None = None) -> None:
         self.processor = processor or MediaProcessor()
@@ -184,16 +243,51 @@ class CaptureRunner:
         selection: Selection,
         dry_run: bool = False,
         verbose: bool = False,
+        progress: Progress | None = None,
     ) -> CaptureOutcome:
+        started: list[tuple[Path, dict[str, Any]]] = []
+        try:
+            return self._run_matrix(
+                config=config,
+                config_path=config_path,
+                device=device,
+                selection=selection,
+                dry_run=dry_run,
+                verbose=verbose,
+                progress=progress,
+                started=started,
+            )
+        except KeyboardInterrupt:
+            for run_root, manifest in started:
+                if "result" not in manifest:
+                    self._write_interrupted(run_root, manifest)
+            raise
+
+    def _run_matrix(
+        self,
+        *,
+        config: AasgConfig,
+        config_path: Path,
+        device: Device,
+        selection: Selection,
+        dry_run: bool = False,
+        verbose: bool = False,
+        progress: Progress | None,
+        started: list[tuple[Path, dict[str, Any]]],
+    ) -> CaptureOutcome:
+        report: Progress = progress or (lambda _: None)
         project_root = config_path.resolve().parent
         artifact_root = project_path(config_path, config.project.artifact_root)
         run_log_root = project_path(config_path, config.project.run_log_root)
-        run_id = f"{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:8]}"
+        run_id = self._new_run_id()
+        planned = planned_variants(config, selection)
         run_root = run_log_root / run_id
         run_root.mkdir(parents=True, exist_ok=True)
         additional_output = project_path(config_path, config.android.additional_output_dir)
         manifest: dict[str, Any] = {
-            "schema": 5,
+            "schema": 6,
+            "kind": "capture",
+            "dry_run": dry_run,
             "run_id": run_id,
             "started_at": datetime.now(UTC).isoformat(),
             "config_sha256": hashlib.sha256(config_path.read_bytes()).hexdigest(),
@@ -209,8 +303,12 @@ class CaptureRunner:
                 "themes": selection.themes,
                 "navigation": selection.navigation_modes,
             },
+            "planned": [key._asdict() for key in planned],
             "variants": [],
         }
+        # Written early so a killed run can still be rerun with --failed.
+        self._write_manifest(run_root, manifest)
+        started.append((run_root, manifest))
         succeeded = 0
         failed = 0
         env = {"ANDROID_SERIAL": device.serial}
@@ -390,6 +488,7 @@ class CaptureRunner:
             command = [config.android.gradle_wrapper, *config.android.prepare_tasks]
             manifest["prepare_command"] = command
             if not dry_run:
+                report(f"Preparing: {' '.join(command)}")
                 try:
                     result = run_supervised(
                         command,
@@ -406,6 +505,8 @@ class CaptureRunner:
                 except Exception as error:
                     code = self._error_code(error)
                     manifest["prepare_error"] = redact_error(error, device.serial)
+                    report(f"Preparation failed: {manifest['prepare_error']}")
+                    report(f"  Log: {run_root / 'prepare.log'}")
                     if navigation is not None:
                         navigation_manifest["restoration"] = {"status": "unchanged"}
                     if show_taps is not None:
@@ -419,36 +520,38 @@ class CaptureRunner:
         interruption: KeyboardInterrupt | None = None
         restoration_error: Exception | None = None
         try:
-            for capture_id in selection.captures:
-                capture = config.captures[capture_id]
-                locales = self._restricted(selection.locales, capture.locales)
-                themes = self._restricted(selection.themes, capture.themes)
-                for navigation_mode in capture_navigation_modes(capture, selection):
-                    for locale in locales:
-                        for theme in themes:
-                            variant = self._run_variant(
-                                config=config,
-                                config_path=config_path,
-                                artifact_root=artifact_root,
-                                additional_output=additional_output,
-                                run_root=run_root,
-                                device=device,
-                                capture_id=capture_id,
-                                capture=capture,
-                                locale=locale,
-                                theme=theme,
-                                navigation_mode=navigation_mode,
-                                navigation=navigation,
-                                defaults=defaults,
-                                show_taps=show_taps,
-                                dry_run=dry_run,
-                                verbose=verbose,
-                            )
-                            manifest["variants"].append(variant)
-                            if variant["status"] == "succeeded":
-                                succeeded += 1
-                            else:
-                                failed += 1
+            for number, key in enumerate(planned, start=1):
+                position = f"[{number}/{len(planned)}] {key.name}"
+                report(position)
+                variant = self._run_variant(
+                    config=config,
+                    config_path=config_path,
+                    artifact_root=artifact_root,
+                    additional_output=additional_output,
+                    run_root=run_root,
+                    device=device,
+                    capture_id=key.capture,
+                    capture=config.captures[key.capture],
+                    locale=key.locale,
+                    theme=key.theme,
+                    navigation_mode=None
+                    if key.navigation == "ignore"
+                    else cast(NavigationMode, key.navigation),
+                    navigation=navigation,
+                    defaults=defaults,
+                    show_taps=show_taps,
+                    dry_run=dry_run,
+                    verbose=verbose,
+                )
+                manifest["variants"].append(variant)
+                self._write_manifest(run_root, manifest)
+                if variant["status"] == "succeeded":
+                    succeeded += 1
+                else:
+                    failed += 1
+                self._report_result(
+                    report, position, variant, run_root / "commands" / f"{key.name}.log"
+                )
         except KeyboardInterrupt as error:
             interruption = error
         finally:
@@ -645,14 +748,13 @@ class CaptureRunner:
                 config,
                 config_path,
                 artifact_root,
-                additional_output,
                 run_root,
                 capture_id,
                 capture,
                 locale,
                 theme,
                 navigation_id,
-                before,
+                lambda suffix: find_fresh_output(additional_output, suffix, before),
                 dry_run,
             )
             variant["artifacts"] = staged
@@ -778,14 +880,13 @@ class CaptureRunner:
         config: AasgConfig,
         config_path: Path,
         artifact_root: Path,
-        additional_output: Path,
         run_root: Path,
         capture_id: str,
         capture: CaptureConfig,
         locale: str,
         theme: str,
         navigation: str,
-        before: dict[str, tuple[int, int]],
+        locate: Locate,
         dry_run: bool,
     ) -> tuple[list[dict[str, Any]], list[tuple[Path, Path]]]:
         staged_records: list[dict[str, Any]] = []
@@ -796,7 +897,7 @@ class CaptureRunner:
             "theme": theme,
             "navigation": navigation,
         }
-        staging_root = run_root / "staging" / capture_id / navigation / locale / theme
+        staging_root = staging_path(run_root, VariantKey(capture_id, navigation, locale, theme))
         for artifact in capture.artifacts:
             source_suffix = source_path(
                 capture_id=capture_id,
@@ -852,17 +953,11 @@ class CaptureRunner:
                     }
                 staged_records.append(planned_record)
                 continue
-            source = find_fresh_output(additional_output, source_suffix, before)
+            source = locate(source_suffix)
             staged_source = staging_root / "raw" / source.name
             stage_copy(source, staged_source)
             self._validate(staged_source, artifact)
-            metadata_path = self._stage_metadata(
-                artifact,
-                source_suffix,
-                additional_output,
-                before,
-                staging_root,
-            )
+            metadata_path = self._stage_metadata(artifact, source_suffix, locate, staging_root)
             record: dict[str, Any] = {
                 "id": artifact.id,
                 "source": str(source),
@@ -910,14 +1005,13 @@ class CaptureRunner:
     def _stage_metadata(
         artifact: ArtifactConfig,
         source_suffix: str,
-        additional_output: Path,
-        before: dict[str, tuple[int, int]],
+        locate: Locate,
         staging_root: Path,
     ) -> Path | None:
         if not artifact.metadata:
             return None
         suffix = inferred_metadata_path(source_suffix)
-        source = find_fresh_output(additional_output, suffix, before)
+        source = locate(suffix)
         destination = staging_root / "metadata" / source.name
         stage_copy(source, destination)
         return destination
@@ -935,15 +1029,140 @@ class CaptureRunner:
             except (OSError, json.JSONDecodeError) as error:
                 raise CaptureError(f"Invalid JSON artifact: {path}") from error
 
+    def render(
+        self,
+        *,
+        config: AasgConfig,
+        config_path: Path,
+        source_run: Path,
+        source_manifest: dict[str, Any],
+        dry_run: bool = False,
+        progress: Progress | None = None,
+    ) -> CaptureOutcome:
+        """Re-render and republish the raw media a previous run staged."""
+        report: Progress = progress or (lambda _: None)
+        artifact_root = project_path(config_path, config.project.artifact_root)
+        run_id = self._new_run_id()
+        run_root = project_path(config_path, config.project.run_log_root) / run_id
+        variants = renderable_variants(source_run, source_manifest)
+        if not variants:
+            raise CaptureError(f"Run {source_run.name} has no staged captures to render")
+        run_root.mkdir(parents=True, exist_ok=True)
+        manifest: dict[str, Any] = {
+            "schema": 6,
+            "kind": "render",
+            "dry_run": dry_run,
+            "run_id": run_id,
+            "source_run": source_run.name,
+            "started_at": datetime.now(UTC).isoformat(),
+            "config_sha256": hashlib.sha256(config_path.read_bytes()).hexdigest(),
+            "device": source_manifest.get("device"),
+            "planned": [key._asdict() for key in variants],
+            "variants": [],
+        }
+        succeeded = 0
+        failed = 0
+        configured = configured_variants(config)
+        for number, key in enumerate(variants, start=1):
+            position = f"[{number}/{len(variants)}] {key.name}"
+            report(position)
+            variant: dict[str, Any] = {**key._asdict(), "status": "failed", "artifacts": []}
+            try:
+                # Manifest values only become paths once they match the configuration.
+                if key not in configured:
+                    raise ConfigurationError(f"Variant {key.name!r} is no longer configured")
+                capture = config.captures[key.capture]
+                staged, publications = self._collect_variant(
+                    config,
+                    config_path,
+                    artifact_root,
+                    run_root,
+                    key.capture,
+                    capture,
+                    key.locale,
+                    key.theme,
+                    key.navigation,
+                    self._staged_locator(staging_path(source_run, key)),
+                    dry_run,
+                )
+                variant["artifacts"] = staged
+                if not dry_run:
+                    for source, destination in publications:
+                        publish_atomically(source, destination)
+                variant["status"] = "succeeded"
+                succeeded += 1
+            except KeyboardInterrupt:
+                self._write_interrupted(run_root, manifest)
+                raise
+            except Exception as error:  # render the remaining variants
+                variant["error"] = redact_error(error)
+                variant["exit_code"] = self._error_code(error)
+                failed += 1
+            manifest["variants"].append(variant)
+            self._write_manifest(run_root, manifest)
+            self._report_result(report, position, variant)
+        exit_code = max(
+            (int(variant.get("exit_code", 0)) for variant in manifest["variants"]), default=0
+        )
+        manifest["completed_at"] = datetime.now(UTC).isoformat()
+        manifest["assets"] = published_asset_paths(manifest, config_path.resolve().parent)
+        manifest["result"] = {"succeeded": succeeded, "failed": failed, "exit_code": exit_code}
+        self._write_manifest(run_root, manifest)
+        return CaptureOutcome(run_root, succeeded, failed, exit_code, manifest)
+
     @staticmethod
-    def _restricted(selected: list[str], allowed: list[str] | None) -> list[str]:
-        return [value for value in selected if allowed is None or value in allowed]
+    def _staged_locator(staging_root: Path) -> Locate:
+        def locate(suffix: str) -> Path:
+            directory = "metadata" if suffix.endswith(".metadata.json") else "raw"
+            path = staging_root / directory / Path(suffix).name
+            if not path.is_file():
+                raise CaptureError(f"The source run did not stage {suffix}")
+            return path
+
+        return locate
+
+    @staticmethod
+    def _report_result(
+        report: Progress,
+        position: str,
+        variant: dict[str, Any],
+        log_path: Path | None = None,
+    ) -> None:
+        duration = variant.get("duration_seconds")
+        timing = f" ({duration:.1f}s)" if isinstance(duration, float) else ""
+        if variant["status"] == "succeeded":
+            report(f"{position} succeeded{timing}")
+            return
+        report(f"{position} failed{timing}: {variant.get('error', 'unknown error')}")
+        if log_path is not None and log_path.is_file():
+            report(f"  Log: {log_path}")
+
+    @staticmethod
+    def _new_run_id() -> str:
+        return f"{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:8]}"
 
     @staticmethod
     def _error_code(error: Exception) -> int:
         if isinstance(error, AasgError):
             return int(error.exit_code)
         return int(ExitCode.PROCESSING_FAILED)
+
+    def _write_interrupted(self, run_root: Path, manifest: dict[str, Any]) -> None:
+        """Finalize a run stopped before it could report its own result."""
+        for name in ("navigation", "defaults", "show_taps"):
+            restoration = manifest.get(name, {}).get("restoration", {})
+            if restoration.get("status") == "pending":
+                restoration["status"] = "unchanged"
+        statuses = [variant.get("status") for variant in manifest["variants"]]
+        manifest["interrupted"] = True
+        manifest["completed_at"] = datetime.now(UTC).isoformat()
+        manifest.setdefault("assets", [])
+        manifest["result"] = {
+            "succeeded": statuses.count("succeeded"),
+            "failed": statuses.count("failed"),
+            "exit_code": int(ExitCode.INTERRUPTED),
+        }
+        self._write_manifest(run_root, manifest)
 
     @staticmethod
     def _write_manifest(run_root: Path, manifest: dict[str, Any]) -> None:

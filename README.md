@@ -38,6 +38,10 @@ aasg doctor
 aasg capture
 ```
 
+Capture prints progress and failure reasons as it runs. `aasg capture --failed` reruns
+only the variants that did not succeed, and `aasg render` applies your current pipelines
+to the last run's captures without a device.
+
 When `--device` is omitted, capture uses the only online ADB-authorized device or emulator.
 If several are online, an interactive run lists them for selection; a non-interactive run
 requires `--device` in that case. A previous capture selection never pins the device.
