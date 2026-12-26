@@ -15,8 +15,9 @@ from typer.testing import CliRunner
 from aasg import __version__
 from aasg.android import Device, NavigationState
 from aasg.capture import CaptureOutcome
-from aasg.cli import _prompt_many, _required_render_encoders, app
+from aasg.cli import _prompt_many, app
 from aasg.config import load_config
+from aasg.preflight import required_render_encoders
 
 runner = CliRunner()
 
@@ -212,7 +213,7 @@ def test_capture_json_includes_relative_asset_paths(tmp_path: Path) -> None:
     )
 
     assert result.exit_code == 0
-    assert json.loads(result.output)["assets"] == ["artifacts/screenshots/raw/en/home-light.png"]
+    assert json.loads(result.stdout)["assets"] == ["artifacts/screenshots/raw/en/home-light.png"]
 
 
 def test_all_navigation_capture_prompts_once_and_allows_both_modes(tmp_path: Path) -> None:
@@ -262,7 +263,7 @@ def test_non_interactive_all_navigation_defaults_to_both_modes(tmp_path: Path) -
         ],
     )
 
-    assets = json.loads(result.output)["assets"]
+    assets = json.loads(result.stdout)["assets"]
     assert result.exit_code == 0
     assert assets == [
         "artifacts/screenshots/raw/en/home-light-gestural.png",
@@ -364,7 +365,7 @@ def test_doctor_reports_missing_configured_ffmpeg_encoders(tmp_path: Path, monke
         commands.append(command)
         return subprocess.CompletedProcess(command, 0, stdout=" V..... mjpeg  JPEG encoder\n")
 
-    monkeypatch.setattr("aasg.cli.subprocess.run", fake_run)
+    monkeypatch.setattr("aasg.preflight.subprocess.run", fake_run)
 
     result = runner.invoke(app, ["doctor", "--config", str(path), "--json"])
     encoder_check = next(
@@ -390,7 +391,7 @@ def test_doctor_includes_intermediate_render_encoders(tmp_path: Path) -> None:
     ]
     path.write_text(yaml.safe_dump(data, sort_keys=False))
 
-    assert _required_render_encoders(load_config(path)) == {"png", "mjpeg"}
+    assert required_render_encoders(load_config(path)) == {"png", "mjpeg"}
 
     artifact["type"] = "video"
     artifact["publish_dir"] = "videos/raw/{locale}"
@@ -399,7 +400,7 @@ def test_doctor_includes_intermediate_render_encoders(tmp_path: Path) -> None:
     ]
     path.write_text(yaml.safe_dump(data, sort_keys=False))
 
-    assert _required_render_encoders(load_config(path)) == {"ffv1", "libvpx-vp9"}
+    assert required_render_encoders(load_config(path)) == {"ffv1", "libvpx-vp9"}
 
 
 def test_capture_previews_previous_selection_before_confirmation(

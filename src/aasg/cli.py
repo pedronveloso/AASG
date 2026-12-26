@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
-import re
 import shutil
-import subprocess
+import signal
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
+from types import FrameType
 from typing import Annotated
 
 import typer
@@ -28,20 +29,18 @@ from aasg.android import (
     require_active_navigation,
 )
 from aasg.capture import (
+    CaptureOutcome,
     CaptureRunner,
     Selection,
     expand_capture_ids,
     expand_navigation_modes,
     expand_variant_ids,
     has_selectable_navigation,
+    planned_variants,
+    renderable_variants,
+    selection_for,
 )
-from aasg.config import (
-    SOURCE_KINDS,
-    STARTER_CONFIG,
-    load_config,
-    project_path,
-    publication_extension,
-)
+from aasg.config import STARTER_CONFIG, load_config, project_path, resolve_inside
 from aasg.errors import (
     AasgError,
     CaptureError,
@@ -64,6 +63,8 @@ from aasg.models import (
     NavigationMode,
     RemoteFrameSource,
 )
+from aasg.preflight import ffmpeg_encoder_check, require_media_prerequisites
+from aasg.runs import VariantKey, latest_capture_run, load_run, unfinished_variants
 from aasg.state import load_selection, save_selection
 
 app = typer.Typer(
@@ -154,63 +155,6 @@ def validate_config(config_path: ConfigOption = Path("aasg.yaml")) -> None:
     )
 
 
-def _required_render_encoders(config: AasgConfig) -> set[str]:
-    required: set[str] = set()
-    for capture_config in config.captures.values():
-        for artifact in capture_config.artifacts:
-            for rendition in artifact.renditions:
-                pipeline = config.pipelines[rendition.pipeline]
-                suffix = publication_extension(
-                    rendition.extension or SOURCE_KINDS[artifact.type][1]
-                ).lower()
-                if artifact.type == "image":
-                    if pipeline.steps:
-                        required.add("png")
-                    if suffix in {".jpg", ".jpeg"}:
-                        required.add("mjpeg")
-                elif artifact.type == "video":
-                    if pipeline.steps:
-                        required.add("ffv1")
-                    required.add("libvpx-vp9" if suffix == ".webm" else "libx264")
-    return required
-
-
-def _ffmpeg_encoder_check(config: AasgConfig, ffmpeg_path: str | None) -> dict[str, object]:
-    required = _required_render_encoders(config)
-    if not required:
-        return {
-            "check": "FFmpeg encoders",
-            "ok": True,
-            "detail": "no encoding required by configured renditions",
-        }
-    if ffmpeg_path is None:
-        return {"check": "FFmpeg encoders", "ok": False, "detail": "ffmpeg missing"}
-    try:
-        result = subprocess.run(
-            [ffmpeg_path, "-hide_banner", "-encoders"],
-            capture_output=True,
-            text=True,
-            timeout=15,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as error:
-        return {"check": "FFmpeg encoders", "ok": False, "detail": str(error)}
-    if result.returncode != 0:
-        return {
-            "check": "FFmpeg encoders",
-            "ok": False,
-            "detail": f"FFmpeg encoder listing failed (exit {result.returncode})",
-        }
-    available = set(re.findall(r"^\s*V[.A-Z]{5}\s+([A-Za-z0-9_-]+)\b", result.stdout, re.MULTILINE))
-    missing = required - available
-    return {
-        "check": "FFmpeg encoders",
-        "ok": not missing,
-        "detail": f"required: {', '.join(sorted(required))}; "
-        + (f"missing: {', '.join(sorted(missing))}" if missing else "all available"),
-    }
-
-
 @app.command()
 def doctor(
     config_path: ConfigOption = Path("aasg.yaml"),
@@ -235,7 +179,7 @@ def doctor(
         ):
             path = shutil.which(executable)
             checks.append({"check": name, "ok": path is not None, "detail": path or "missing"})
-        checks.append(_ffmpeg_encoder_check(config, ffmpeg_path))
+        checks.append(ffmpeg_encoder_check(config, ffmpeg_path))
         gradle = project_path(config_path, config.android.gradle_wrapper)
         checks.append({"check": "Gradle wrapper", "ok": gradle.is_file(), "detail": str(gradle)})
         if config.android.direct_instrumentation:
@@ -391,6 +335,12 @@ def capture(
         ),
     ] = None,
     all_captures: Annotated[bool, typer.Option("--all")] = False,
+    failed_only: Annotated[
+        bool,
+        typer.Option(
+            "--failed", help="Rerun the variants that did not succeed in the last capture run."
+        ),
+    ] = False,
     non_interactive: Annotated[bool, typer.Option("--non-interactive")] = False,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
     verbose: Annotated[bool, typer.Option("--verbose")] = False,
@@ -399,67 +349,37 @@ def capture(
     """Run configured capture variants and publish their artifacts."""
     try:
         config = load_config(config_path)
-        requested_captures = list(capture_ids or [])
-        requested_locales = list(locales or [])
-        requested_themes = list(themes or [])
-        requested_navigation = list(navigation_modes or [])
-        navigation_was_explicit = bool(requested_navigation)
-        previous = load_selection(config_path)
-        can_reuse_previous = (
-            not requested_captures
-            and not all_captures
-            and not requested_locales
-            and not requested_themes
-            and not requested_navigation
-            and previous
-            and not non_interactive
-        )
-        reuse_previous = False
-        if can_reuse_previous:
-            assert previous is not None
-            console.print(_previous_selection_summary(previous, config), style="dim", markup=False)
-            reuse_previous = typer.confirm("Use the previous capture selection?", default=True)
-        if reuse_previous:
-            assert previous is not None
-            requested_captures = list(previous.get("captures", []))
-            requested_locales = list(previous.get("locales", []))
-            requested_themes = list(previous.get("themes", []))
-            requested_navigation = list(previous.get("navigation", []))
-
-        if not requested_captures and not all_captures:
-            if non_interactive:
-                raise CaptureError("Choose captures or pass --all in non-interactive mode")
-            requested_captures = _prompt_many(
-                "Captures", config.captures, allow_groups=True, config=config
-            )
-        selected_captures = expand_capture_ids(config, requested_captures, all_captures)
-        if not requested_locales:
-            requested_locales = (
-                ["all"] if non_interactive else _prompt_many("Locales", config.variants.locales)
-            )
-        if not requested_themes:
-            requested_themes = (
-                ["all"] if non_interactive else _prompt_many("Themes", config.variants.themes)
-            )
-        selected_locales = expand_variant_ids(
-            requested_locales, config.variants.locales, name="locales"
-        )
-        selected_themes = expand_variant_ids(
-            requested_themes, config.variants.themes, name="themes"
-        )
-        navigation_is_selectable = has_selectable_navigation(config, selected_captures)
-        if navigation_is_selectable:
-            if not requested_navigation:
-                requested_navigation = (
-                    ["all"] if non_interactive else _prompt_many("Navigation", NAVIGATION_CHOICES)
-                )
-            selected_navigation = expand_navigation_modes(requested_navigation)
-        else:
-            if navigation_was_explicit:
+        if failed_only:
+            if capture_ids or all_captures or locales or themes or navigation_modes:
                 raise ConfigurationError(
-                    "--navigation only applies to captures configured with navigation: all"
+                    "--failed repeats the last run; do not pass captures or variant options"
                 )
-            selected_navigation = []
+            previous_run, selection = _failed_selection(config, config_path)
+            if selection is None:
+                console.print(f"Nothing to rerun: every variant in {previous_run.name} succeeded")
+                if json_output:
+                    typer.echo(
+                        json.dumps(
+                            {
+                                "run": str(previous_run),
+                                "succeeded": 0,
+                                "failed": 0,
+                                "assets": [],
+                            }
+                        )
+                    )
+                return
+        else:
+            selection = _resolve_selection(
+                config,
+                config_path,
+                capture_ids=capture_ids,
+                locales=locales,
+                themes=themes,
+                navigation_modes=navigation_modes,
+                all_captures=all_captures,
+                non_interactive=non_interactive,
+            )
 
         if dry_run:
             device = Device(device_serial or "dry-run", "device")
@@ -471,21 +391,8 @@ def capture(
                 raise PrerequisiteError(
                     f"{device.label} does not meet API {config.android.min_api}+"
                 )
-        selection = Selection(
-            selected_captures,
-            selected_locales,
-            selected_themes,
-            selected_navigation,
-        )
-        outcome = CaptureRunner().run(
-            config=config,
-            config_path=config_path,
-            device=device,
-            selection=selection,
-            dry_run=dry_run,
-            verbose=verbose,
-        )
-        if not dry_run and outcome.exit_code == 0:
+        if not dry_run and not failed_only:
+            # Saved before running so a failed or interrupted run can be repeated.
             save_selection(
                 config_path,
                 {
@@ -495,25 +402,19 @@ def capture(
                     "navigation": selection.navigation_modes,
                 },
             )
-        summary = {
-            "run": str(outcome.run_root),
-            "succeeded": outcome.succeeded,
-            "failed": outcome.failed,
-            "assets": outcome.manifest.get("assets", []),
-        }
-        if json_output:
-            typer.echo(json.dumps(summary))
-        else:
-            console.print(
-                f"Run complete: [green]{outcome.succeeded} succeeded[/green], "
-                f"[red]{outcome.failed} failed[/red]\nManifest: {outcome.run_root / 'run.json'}"
+        if not dry_run:
+            require_media_prerequisites(config, config_path, selection.captures)
+        with _sigterm_as_interrupt():
+            outcome = CaptureRunner().run(
+                config=config,
+                config_path=config_path,
+                device=device,
+                selection=selection,
+                dry_run=dry_run,
+                verbose=verbose,
+                progress=_progress,
             )
-            assets = summary["assets"]
-            if isinstance(assets, list) and assets:
-                label = "Planned assets" if dry_run else "Generated assets"
-                console.print(f"{label}:")
-                for asset in assets:
-                    console.print(f"  {asset}", markup=False)
+        _report_outcome(outcome, dry_run=dry_run, json_output=json_output)
         restoration = outcome.manifest.get("navigation", {}).get("restoration", {})
         if isinstance(restoration, dict) and restoration.get("status") == "failed":
             console.print(
@@ -538,6 +439,202 @@ def capture(
         raise typer.Exit(int(ExitCode.INTERRUPTED)) from error
     except Exception as error:
         _fail(error)
+
+
+@app.command("render")
+def render_run(
+    run_id: Annotated[
+        str | None,
+        typer.Argument(help="Run to render. Defaults to the last capture run."),
+    ] = None,
+    config_path: ConfigOption = Path("aasg.yaml"),
+    dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
+    json_output: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Re-render and republish a previous run's captures without a device."""
+    try:
+        config = load_config(config_path)
+        run_log_root = project_path(config_path, config.project.run_log_root)
+        if run_id is None:
+            source_run, manifest = latest_capture_run(run_log_root)
+        else:
+            source_run = resolve_inside(run_log_root, run_id)
+            manifest = load_run(source_run)
+        if not dry_run:
+            captures = dict.fromkeys(
+                key.capture for key in renderable_variants(source_run, manifest)
+            )
+            require_media_prerequisites(
+                config, config_path, [item for item in captures if item in config.captures]
+            )
+        with _sigterm_as_interrupt():
+            outcome = CaptureRunner().render(
+                config=config,
+                config_path=config_path,
+                source_run=source_run,
+                source_manifest=manifest,
+                dry_run=dry_run,
+                progress=_progress,
+            )
+        _report_outcome(outcome, dry_run=dry_run, json_output=json_output)
+        if outcome.exit_code:
+            raise typer.Exit(outcome.exit_code)
+    except typer.Exit:
+        raise
+    except KeyboardInterrupt as error:
+        console.print("[yellow]Interrupted[/yellow]")
+        raise typer.Exit(int(ExitCode.INTERRUPTED)) from error
+    except Exception as error:
+        _fail(error)
+
+
+def _resolve_selection(
+    config: AasgConfig,
+    config_path: Path,
+    *,
+    capture_ids: list[str] | None,
+    locales: list[str] | None,
+    themes: list[str] | None,
+    navigation_modes: list[str] | None,
+    all_captures: bool,
+    non_interactive: bool,
+) -> Selection:
+    requested_captures = list(capture_ids or [])
+    requested_locales = list(locales or [])
+    requested_themes = list(themes or [])
+    requested_navigation = list(navigation_modes or [])
+    navigation_was_explicit = bool(requested_navigation)
+    previous = load_selection(config_path)
+    can_reuse_previous = (
+        not requested_captures
+        and not all_captures
+        and not requested_locales
+        and not requested_themes
+        and not requested_navigation
+        and previous
+        and not non_interactive
+    )
+    reuse_previous = False
+    if can_reuse_previous:
+        assert previous is not None
+        console.print(_previous_selection_summary(previous, config), style="dim", markup=False)
+        reuse_previous = typer.confirm("Use the previous capture selection?", default=True)
+    if reuse_previous:
+        assert previous is not None
+        requested_captures = list(previous.get("captures", []))
+        requested_locales = list(previous.get("locales", []))
+        requested_themes = list(previous.get("themes", []))
+        requested_navigation = list(previous.get("navigation", []))
+
+    if not requested_captures and not all_captures:
+        if non_interactive:
+            raise CaptureError("Choose captures or pass --all in non-interactive mode")
+        requested_captures = _prompt_many(
+            "Captures", config.captures, allow_groups=True, config=config
+        )
+    selected_captures = expand_capture_ids(config, requested_captures, all_captures)
+    if not requested_locales:
+        requested_locales = (
+            ["all"] if non_interactive else _prompt_many("Locales", config.variants.locales)
+        )
+    if not requested_themes:
+        requested_themes = (
+            ["all"] if non_interactive else _prompt_many("Themes", config.variants.themes)
+        )
+    selected_locales = expand_variant_ids(
+        requested_locales, config.variants.locales, name="locales"
+    )
+    selected_themes = expand_variant_ids(requested_themes, config.variants.themes, name="themes")
+    navigation_is_selectable = has_selectable_navigation(config, selected_captures)
+    if navigation_is_selectable:
+        if not requested_navigation:
+            requested_navigation = (
+                ["all"] if non_interactive else _prompt_many("Navigation", NAVIGATION_CHOICES)
+            )
+        selected_navigation = expand_navigation_modes(requested_navigation)
+    else:
+        if navigation_was_explicit:
+            raise ConfigurationError(
+                "--navigation only applies to captures configured with navigation: all"
+            )
+        selected_navigation = []
+    return Selection(selected_captures, selected_locales, selected_themes, selected_navigation)
+
+
+def _failed_selection(config: AasgConfig, config_path: Path) -> tuple[Path, Selection | None]:
+    run_root, manifest = latest_capture_run(project_path(config_path, config.project.run_log_root))
+    variants = unfinished_variants(manifest)
+    if not variants:
+        return run_root, None
+    configured = planned_variants(
+        config,
+        Selection(
+            list(config.captures),
+            list(config.variants.locales),
+            list(config.variants.themes),
+            list(NAVIGATION_MODES),
+        ),
+    )
+    stale = [key.name for key in variants if key not in configured]
+    if stale:
+        raise ConfigurationError(
+            f"Variants from the last run are no longer configured: {', '.join(stale)}"
+        )
+    return run_root, selection_for(variants)
+
+
+@contextmanager
+def _sigterm_as_interrupt() -> Iterator[None]:
+    """Treat SIGTERM like Ctrl-C so processes stop and device settings are restored."""
+    received = False
+
+    def interrupt(signum: int, frame: FrameType | None) -> None:
+        nonlocal received
+        if not received:  # a repeated signal must not cut restoration short
+            received = True
+            raise KeyboardInterrupt
+
+    previous = signal.signal(signal.SIGTERM, interrupt)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
+def _progress(message: str) -> None:
+    console.print(message, markup=False, highlight=False, soft_wrap=True)
+
+
+def _report_outcome(outcome: CaptureOutcome, *, dry_run: bool, json_output: bool) -> None:
+    summary = {
+        "run": str(outcome.run_root),
+        "succeeded": outcome.succeeded,
+        "failed": outcome.failed,
+        "assets": outcome.manifest.get("assets", []),
+    }
+    if json_output:
+        typer.echo(json.dumps(summary))
+        return
+    console.print(
+        f"Run complete: [green]{outcome.succeeded} succeeded[/green], "
+        f"[red]{outcome.failed} failed[/red]\nManifest: {outcome.run_root / 'run.json'}"
+    )
+    failures = [
+        variant
+        for variant in outcome.manifest.get("variants", [])
+        if variant.get("status") != "succeeded"
+    ]
+    if failures:
+        console.print("Failed variants:")
+        for variant in failures:
+            key = VariantKey.from_record(variant)
+            _progress(f"  {key.name}: {variant.get('error', 'unknown error')}")
+    assets = summary["assets"]
+    if isinstance(assets, list) and assets:
+        label = "Planned assets" if dry_run else "Generated assets"
+        console.print(f"{label}:")
+        for asset in assets:
+            console.print(f"  {asset}", markup=False)
 
 
 @app.command("process")

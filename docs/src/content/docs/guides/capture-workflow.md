@@ -21,6 +21,25 @@ aasg capture --all --locale all --theme all --navigation all \
 Two locales and two themes make four runs of a capture. With `navigation: all`, the two
 navigation modes make it eight.
 
+## Follow progress and rerun failures
+
+`aasg capture` prints each variant as it starts and finishes, with the error and log
+path for any that fail. Progress goes to standard error, so `--json` output stays
+parseable.
+
+After a flaky or interrupted run, repeat only what did not succeed:
+
+```shell
+aasg capture --failed
+```
+
+This reads the last real capture run under `project.run_log_root` and includes failed
+variants and ones that never started. It takes no capture or variant options.
+
+Before touching the device, AASG checks that FFprobe, the FFmpeg encoders, and the
+device frames needed by the selected captures are available. A frame that is not cached
+yet is downloaded at this point.
+
 ## Collect only fresh declared output
 
 The normal execution path delegates to the configured Gradle test task and reads its
@@ -38,12 +57,32 @@ place.
 
 Each real run writes a versioned manifest and redacted logs under `project.run_log_root`.
 The manifest records the configuration, selection, device model/API, setting changes,
-checksums, renderer commands, and frame provenance.
+checksums, renderer commands, and frame provenance. Manifest schema 6 records the run
+`kind` (`capture` or `render`), whether it was a `dry_run`, and the `planned` variants.
+
+Ctrl-C and `SIGTERM`, as sent by a cancelled CI job, both stop the running command,
+restore managed device settings, and write the manifest.
+
+## Re-render without a device
+
+Each run keeps the raw media and metadata it collected. After changing a pipeline, a
+frame, or a redaction, render them again:
+
+```shell
+aasg render                                  # the last capture run
+aasg render 20260101T120000Z-1a2b3c4d        # a specific run directory
+```
+
+`render` validates the staged media, applies the current configuration, and publishes
+the raw and rendered files as a capture would. Variants with no staged media, such as
+those whose test failed, are left alone. Rendering an older run replaces newer published
+files with that run's media. Because `--failed` runs stage only what they reran, render
+earlier runs by ID when you need their variants too.
 
 ## Use selection deliberately
 
-Interactive runs remember the last successful capture, locale, theme, and navigation
-selections outside the project. Without `--device`, AASG uses the sole online
+Interactive runs remember the last capture, locale, theme, and navigation selections
+outside the project, including those of failed and interrupted runs. Without `--device`, AASG uses the sole online
 ADB-authorized device or emulator, or lists the online devices for an interactive
 choice. With multiple online devices, automation must pass `--device` alongside
 `--non-interactive`. Use `--dry-run` before a large matrix to inspect it without

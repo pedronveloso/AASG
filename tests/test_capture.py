@@ -10,6 +10,7 @@ import yaml
 from conftest import write_config
 
 from aasg.android import CommandResult, Device, ShowTapsState
+from aasg.artifacts import find_fresh_output
 from aasg.capture import (
     CaptureRunner,
     Selection,
@@ -44,7 +45,7 @@ def test_dry_run_writes_resolved_manifest(tmp_path: Path) -> None:
     )
 
     assert outcome.failed == 0
-    assert outcome.manifest["schema"] == 5
+    assert outcome.manifest["schema"] == 6
     assert outcome.manifest["navigation"]["status"] == "ignored"
     assert outcome.manifest["show_taps"]["status"] == "ignored"
     assert outcome.manifest["variants"][0]["status"] == "succeeded"
@@ -184,14 +185,13 @@ def test_collected_artifact_records_semantic_metadata_checksum(tmp_path: Path, m
         config,
         path,
         tmp_path / "artifacts",
-        additional_output,
         tmp_path / "run",
         "home",
         config.captures["home"],
         "en",
         "light",
         "ignore",
-        {},
+        lambda suffix: find_fresh_output(additional_output, suffix, {}),
         False,
     )
 
@@ -219,14 +219,13 @@ def test_missing_required_metadata_fails_capture(tmp_path: Path, monkeypatch) ->
             config,
             path,
             tmp_path / "artifacts",
-            additional_output,
             tmp_path / "run",
             "home",
             config.captures["home"],
             "en",
             "light",
             "ignore",
-            {},
+            lambda suffix: find_fresh_output(additional_output, suffix, {}),
             False,
         )
 

@@ -16,6 +16,8 @@ aasg doctor                                 # check tools and devices
 aasg capture                                # choose captures interactively
 aasg capture home --locale all --theme all  # every variant of one capture
 aasg capture --all --dry-run --non-interactive
+aasg capture --failed                       # only what failed last time
+aasg render                                 # re-render the last run, no device
 ```
 
 ## `aasg init [PATH]`
@@ -44,10 +46,21 @@ Runs selected capture IDs or groups. Use `--all` to select every capture. Import
 | `--theme` | Declared theme ID, or `all`. |
 | `--navigation` | `gestural`, `three-button`, or `all`; only for captures with `navigation: all`. |
 | `--non-interactive` | Reject prompts; with multiple online devices, require `--device`. |
+| `--failed` | Rerun the variants that did not succeed in the last capture run. Takes no capture or variant options. |
 | `--dry-run` | Resolve the matrix and commands without running tooling. |
 | `--json` | Emit selected assets and run data as JSON. |
 
-Without explicit arguments, an interactive run can reuse its previous successful capture and variant selection. The device is always resolved from the current ADB list unless `--device` is supplied. That state is outside the project directory.
+Without explicit arguments, an interactive run can reuse its previous capture and variant selection, whether or not that run succeeded. The device is always resolved from the current ADB list unless `--device` is supplied. That state is outside the project directory.
+
+Progress and failure details are written to standard error. Missing FFprobe, FFmpeg
+encoders, or device frames stop the command before anything is captured.
+
+## `aasg render [RUN_ID]`
+
+Re-renders the media staged by a previous run and publishes it again, without a device.
+`RUN_ID` is a directory name under `project.run_log_root` and defaults to the last
+capture run. Use `--dry-run` to list the planned files and `--json` for structured
+output. See [the capture workflow](../../guides/capture-workflow/#re-render-without-a-device).
 
 ## `aasg process PIPELINE INPUT`
 
