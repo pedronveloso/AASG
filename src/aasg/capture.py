@@ -1029,8 +1029,7 @@ class CaptureRunner:
                     "metadata": relative(metadata) if metadata else None,
                 }
 
-            if not dry_run:
-                indexed.append(index_entry(staged_source, destination, None, published_metadata))
+            indexed.append(index_entry(staged_source, destination, None, published_metadata))
             for rendition_index, rendition in enumerate(artifact.renditions):
                 rendition_relative = published(rendition.publish_dir, rendition.extension)
                 rendition_destination = resolve_inside(artifact_root, rendition_relative)

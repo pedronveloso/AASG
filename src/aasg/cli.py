@@ -138,6 +138,11 @@ def _fail_interrupted(error: BaseException, json_output: bool) -> NoReturn:
 
 
 def _fail(error: Exception, json_output: bool = False) -> NoReturn:
+    if isinstance(error, typer.Abort):
+        error = ConfigurationError(
+            "A prompt was closed without an answer; pass capture IDs or --all "
+            "with --non-interactive"
+        )
     if isinstance(error, AasgError):
         code = int(error.exit_code)
     elif isinstance(error, ValidationError):

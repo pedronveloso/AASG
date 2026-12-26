@@ -173,3 +173,12 @@ def test_schema_command_prints_the_documented_schema() -> None:
     assert schema["properties"]["captures"]["description"]
     bundled = Path(__file__).parents[1] / "android-studio-plugin/src/main/resources/schemas"
     assert schema == json.loads((bundled / "aasg.schema.json").read_text())
+
+
+def test_closed_prompt_is_reported_as_a_usage_error(tmp_path: Path, gradle: FakeGradle) -> None:
+    path = write_config(tmp_path)
+
+    result = invoke("capture", path, "--json", "--dry-run")
+
+    assert result.exit_code == 2
+    assert "--non-interactive" in json.loads(result.stdout)["error"]["message"]

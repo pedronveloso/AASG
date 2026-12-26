@@ -11,6 +11,7 @@ from pydantic import ValidationError
 
 from aasg import __version__
 from aasg.errors import ConfigurationError
+from aasg.index import INDEX_FILENAME
 from aasg.models import CONFIG_SCHEMA_VERSION, AasgConfig, LocalFrameSource
 
 ALLOWED_TEMPLATE_FIELDS = {"capture", "locale", "theme", "navigation", "artifact", "stem"}
@@ -207,7 +208,8 @@ def validate_source_paths(config: AasgConfig) -> None:
 
 def validate_publication_paths(config: AasgConfig, config_path: Path) -> None:
     artifact_root = project_path(config_path, config.project.artifact_root)
-    seen: dict[str, str] = {}
+    reserved = resolve_inside(artifact_root, INDEX_FILENAME)
+    seen: dict[str, str] = {str(reserved).casefold(): "the asset index"}
     for capture_id, capture in config.captures.items():
         navigation_modes = (
             ["gestural", "three-button"] if capture.navigation == "all" else [capture.navigation]
