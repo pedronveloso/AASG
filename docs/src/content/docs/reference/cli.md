@@ -104,25 +104,25 @@ Prints the JSON Schema of `aasg.yaml`, including field descriptions. It needs no
 prompts, and `--verbose` tool output go to standard error. Invalid command-line usage,
 such as an unknown option, is still reported as text.
 
-A command that fails prints:
+A command that cannot run prints:
 
 ```json
 {"error": {"type": "ConfigurationError", "message": "…", "exit_code": 2}}
 ```
 
-`capture` and `render` print a run summary, including when variants fail:
+Two commands report failures in their normal output instead. `doctor` prints its list of
+checks and exits `3` when any check fails. `capture` and `render` print a run summary once a
+run has started, including when variants fail:
 
 | Field | Meaning |
 | --- | --- |
 | `run`, `manifest` | Run directory and its `run.json`. |
 | `index` | The asset index, or `null` if none has been written. |
 | `succeeded`, `failed`, `exit_code` | Variant counts and the process exit code. |
-| `assets` | Published paths, relative to the directory of `aasg.yaml`. |
+| `assets` | Published media and JSON artifacts, relative to the directory of `aasg.yaml`. Metadata sidecars are listed in the index. |
 | `variants` | `capture`, `navigation`, `locale`, `theme`, `status`, and `assets` for each. Failures add `error` and `exit_code`; captures add `log` and `duration_seconds` when available. |
-| `error` | Present when preparation or device setup failed before the variants ran. |
+| `error` | Present when preparation or device setup failed before the variants ran, with `message`, `exit_code`, and for preparation a `log`. |
 | `warnings` | Present when device settings could not be applied or restored. |
-
-`doctor --json` prints its list of checks.
 
 ## Exit codes
 

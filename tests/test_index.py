@@ -10,6 +10,7 @@ import yaml
 from conftest import write_config
 from test_runs import FakeGradle, add_rendition, capture_all, gradle, invoke, runner
 
+from aasg.android import CommandResult
 from aasg.cli import app
 
 __all__ = ["gradle"]  # re-exported pytest fixture
@@ -182,3 +183,79 @@ def test_closed_prompt_is_reported_as_a_usage_error(tmp_path: Path, gradle: Fake
 
     assert result.exit_code == 2
     assert "--non-interactive" in json.loads(result.stdout)["error"]["message"]
+
+
+def test_index_entries_outside_the_artifact_root_are_not_kept(
+    tmp_path: Path, gradle: FakeGradle
+) -> None:
+    path = write_config(tmp_path)
+    artifacts = tmp_path / "artifacts"
+    artifacts.mkdir()
+    (tmp_path / "secret.png").write_bytes(b"x")
+    escaped = {"path": "../secret.png", "capture": "home", "locale": "es"}
+    (artifacts / "aasg-index.json").write_text(json.dumps({"schema": 1, "assets": [escaped]}))
+
+    result = capture_all(path, "--theme", "light")
+
+    assert result.exit_code == 0
+    assert [asset["path"] for asset in read_index(tmp_path)] == [
+        "screenshots/raw/en/home-light.png"
+    ]
+
+
+def test_failed_publication_unlists_the_variant(
+    tmp_path: Path, gradle: FakeGradle, monkeypatch: Any
+) -> None:
+    path = write_config(tmp_path)
+    assert capture_all(path).exit_code == 0
+
+    def refuse(source: Path, destination: Path) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("aasg.capture.publish_atomically", refuse)
+
+    result = capture_all(path, "--theme", "dark")
+
+    assert result.exit_code != 0
+    assert [asset["theme"] for asset in read_index(tmp_path)] == ["light"]
+
+
+def test_preparation_failure_is_reported_at_the_top_level(
+    tmp_path: Path, gradle: FakeGradle, monkeypatch: Any
+) -> None:
+    path = write_config(tmp_path)
+    data = yaml.safe_load(path.read_text())
+    data["android"]["prepare_tasks"] = [":app:assemble"]
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+
+    def broken(command: list[str], **kwargs: Any) -> CommandResult:
+        return CommandResult(1, 0.1)
+
+    monkeypatch.setattr("aasg.capture.run_supervised", broken)
+
+    result = capture_all(path, "--json")
+
+    error = json.loads(result.stdout)["error"]
+    assert error["exit_code"] == 4
+    assert error["log"].endswith("prepare.log")
+
+
+def test_invalid_sidecar_fails_a_variant_without_renditions(
+    tmp_path: Path, gradle: FakeGradle, monkeypatch: Any
+) -> None:
+    def with_bad_metadata(command: list[str], **kwargs: Any) -> CommandResult:
+        result = gradle(command, **kwargs)
+        shot = gradle.output / "aasg/screenshots/en/home-light.png"
+        shot.with_suffix(".metadata.json").write_text("{}")
+        return result
+
+    monkeypatch.setattr("aasg.capture.run_supervised", with_bad_metadata)
+    path = write_config(tmp_path)
+    data = yaml.safe_load(path.read_text())
+    data["captures"]["home"]["artifacts"][0]["metadata"] = True
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+
+    result = capture_all(path, "--theme", "light", "--json")
+
+    assert result.exit_code == 4
+    assert "Invalid semantic metadata" in json.loads(result.stdout)["variants"][0]["error"]

@@ -754,13 +754,14 @@ def _summary(config: AasgConfig, config_path: Path, outcome: CaptureOutcome) -> 
     if "prepare_error" in manifest:
         summary["error"] = {
             "message": manifest["prepare_error"],
+            "exit_code": outcome.exit_code,
             "log": str(run_root / "prepare.log"),
         }
     warnings: list[str] = []
     for name in ("navigation", "show_taps", "defaults"):
         section = manifest.get(name) or {}
         if section.get("status") == "failed" and "error" not in summary:
-            summary["error"] = {"message": section.get("error")}
+            summary["error"] = {"message": section.get("error"), "exit_code": outcome.exit_code}
         elif section.get("status") == "warning":
             warnings.append(f"{name}: {section.get('error', 'could not be applied')}")
         restoration = section.get("restoration") or {}

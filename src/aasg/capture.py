@@ -1072,9 +1072,12 @@ class CaptureRunner:
         indexed: list[dict[str, Any]],
         report: Progress,
     ) -> None:
+        captures = set(config.captures)
+        # Unlist the variant first, so a failed publication never leaves stale checksums.
+        warning = update_index(artifact_root, key, [], captures)
         for source, destination in publications:
             publish_atomically(source, destination)
-        warning = update_index(artifact_root, key, indexed, set(config.captures))
+        update_index(artifact_root, key, indexed, captures)
         if warning:
             report(warning)
 

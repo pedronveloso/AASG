@@ -28,10 +28,23 @@ def read_index(artifact_root: Path) -> list[dict[str, Any]]:
         raise ValueError("unsupported asset index schema")
     assets = data.get("assets")
     if not isinstance(assets, list) or not all(
-        isinstance(asset, dict) and isinstance(asset.get("path"), str) for asset in assets
+        isinstance(asset, dict) and _contained(artifact_root, asset.get("path")) for asset in assets
+    ):
+        raise ValueError("invalid asset index")
+    if not all(
+        asset.get("metadata") is None or _contained(artifact_root, asset["metadata"])
+        for asset in assets
     ):
         raise ValueError("invalid asset index")
     return assets
+
+
+def _contained(artifact_root: Path, value: object) -> bool:
+    """Whether an indexed path stays inside the directory that holds the index."""
+    if not isinstance(value, str):
+        return False
+    root = artifact_root.resolve()
+    return (root / value).resolve().is_relative_to(root)
 
 
 def update_index(

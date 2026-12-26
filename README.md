@@ -31,8 +31,9 @@ The site is initially served from GitHub Pages. It will move to
 
 `aasg list --json` describes what a project can capture, `aasg schema` prints the
 configuration schema, and `--json` gives machine-readable results and errors. Every
-publication is listed with its variant, size, and duration in `aasg-index.json` under the
-artifact root, with validated metadata sidecars published beside their media. See the
+published asset is listed with its variant, dimensions, and duration in `aasg-index.json`
+under the artifact root. Validated metadata sidecars are published beside their media, and
+each source entry points to its sidecar. See the
 [CLI reference](https://pedronveloso.github.io/AASG/reference/cli/) and the
 [asset index](https://pedronveloso.github.io/AASG/reference/asset-index/).
 
