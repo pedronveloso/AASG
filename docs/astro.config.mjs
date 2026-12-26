@@ -35,6 +35,7 @@ export default defineConfig({
           items: [
             { label: 'aasg.yaml schema', link: '/reference/configuration/' },
             { label: 'CLI reference', link: '/reference/cli/' },
+            { label: 'Asset index', link: '/reference/asset-index/' },
             { label: 'Semantic metadata', link: '/reference/semantic-metadata/' },
           ],
         },

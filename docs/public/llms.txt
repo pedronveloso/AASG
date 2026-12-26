@@ -17,5 +17,6 @@ configuration schema 9 and the current published documentation.
 - [Device frames and licensing](https://pedronveloso.github.io/AASG/guides/device-frames.md.txt): Frame sources and provenance.
 - [aasg.yaml schema](https://pedronveloso.github.io/AASG/reference/configuration.md.txt): Complete configuration reference and canonical example.
 - [CLI reference](https://pedronveloso.github.io/AASG/reference/cli.md.txt): Commands and options.
+- [Asset index](https://pedronveloso.github.io/AASG/reference/asset-index.md.txt): Published asset list for video tools and agents.
 - [Semantic metadata](https://pedronveloso.github.io/AASG/reference/semantic-metadata.md.txt): Region and gesture schemas.
 - [Contributing](https://pedronveloso.github.io/AASG/contributing.md.txt): Development and release practices.

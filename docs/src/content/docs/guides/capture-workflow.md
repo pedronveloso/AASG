@@ -57,8 +57,10 @@ place.
 
 Each real run writes a versioned manifest and redacted logs under `project.run_log_root`.
 The manifest records the configuration, selection, device model/API, setting changes,
-checksums, renderer commands, and frame provenance. Manifest schema 6 records the run
-`kind` (`capture` or `render`), whether it was a `dry_run`, and the `planned` variants. A
+checksums, renderer commands, and frame provenance. Manifest schema 7 records the run
+`kind` (`capture` or `render`), whether it was a `dry_run`, the `planned` variants, each
+variant's `log`, and where metadata sidecars were published. Published files are listed
+in the [asset index](../../reference/asset-index/). A
 render also records its `source_run`.
 
 Ctrl-C and `SIGTERM`, as sent by a cancelled CI job, both stop the running command,

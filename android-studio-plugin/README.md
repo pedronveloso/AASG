@@ -95,7 +95,7 @@ sync or Android instrumentation run.
 ## Maintain the schema
 
 The JSON Schema is generated from AASG's Python models; field explanations are
-maintained in `schema-descriptions.json`. Every field must have a description.
+maintained in `../src/aasg/schema_descriptions.json`. Every field must have a description.
 The generator fails on stale field names. From the repository root:
 
 ```shell

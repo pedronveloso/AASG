@@ -45,8 +45,16 @@ from aasg.config import (
     source_path,
 )
 from aasg.errors import AasgError, CaptureError, ConfigurationError, ExitCode, PrerequisiteError
+from aasg.index import update_index
 from aasg.media import MediaProcessor, probe
-from aasg.models import AasgConfig, ArtifactConfig, CaptureConfig, CaptureDefault, NavigationMode
+from aasg.models import (
+    AasgConfig,
+    ArtifactConfig,
+    CaptureConfig,
+    CaptureDefault,
+    NavigationMode,
+    SemanticMetadata,
+)
 from aasg.runs import VariantKey
 
 Progress = Callable[[str], None]
@@ -285,7 +293,7 @@ class CaptureRunner:
         run_root.mkdir(parents=True, exist_ok=True)
         additional_output = project_path(config_path, config.android.additional_output_dir)
         manifest: dict[str, Any] = {
-            "schema": 6,
+            "schema": 7,
             "kind": "capture",
             "dry_run": dry_run,
             "run_id": run_id,
@@ -542,16 +550,18 @@ class CaptureRunner:
                     show_taps=show_taps,
                     dry_run=dry_run,
                     verbose=verbose,
+                    report=report,
                 )
+                log_path = run_root / "commands" / f"{key.name}.log"
+                if log_path.is_file():
+                    variant["log"] = log_path.relative_to(run_root).as_posix()
                 manifest["variants"].append(variant)
                 self._write_manifest(run_root, manifest)
                 if variant["status"] == "succeeded":
                     succeeded += 1
                 else:
                     failed += 1
-                self._report_result(
-                    report, position, variant, run_root / "commands" / f"{key.name}.log"
-                )
+                self._report_result(report, position, variant, log_path)
         except KeyboardInterrupt as error:
             interruption = error
         finally:
@@ -627,6 +637,7 @@ class CaptureRunner:
         show_taps: ShowTapsController | None,
         dry_run: bool,
         verbose: bool,
+        report: Progress,
     ) -> dict[str, Any]:
         navigation_id = navigation_mode or "ignore"
         name = f"{capture_id}-{navigation_id}-{locale}-{theme}"
@@ -744,7 +755,7 @@ class CaptureRunner:
                     raise command_error
                 if show_taps_restoration_error is not None:
                     raise show_taps_restoration_error
-            staged, publications = self._collect_variant(
+            staged, publications, indexed = self._collect_variant(
                 config,
                 config_path,
                 artifact_root,
@@ -759,8 +770,14 @@ class CaptureRunner:
             )
             variant["artifacts"] = staged
             if not dry_run:
-                for source, destination in publications:
-                    publish_atomically(source, destination)
+                self._publish(
+                    config,
+                    artifact_root,
+                    VariantKey(capture_id, navigation_id, locale, theme),
+                    publications,
+                    indexed,
+                    report,
+                )
             variant["status"] = "succeeded"
         except Exception as error:  # continue the requested capture matrix
             variant["error"] = redact_error(error, device.serial)
@@ -888,9 +905,10 @@ class CaptureRunner:
         navigation: str,
         locate: Locate,
         dry_run: bool,
-    ) -> tuple[list[dict[str, Any]], list[tuple[Path, Path]]]:
+    ) -> tuple[list[dict[str, Any]], list[tuple[Path, Path]], list[dict[str, Any]]]:
         staged_records: list[dict[str, Any]] = []
         publications: list[tuple[Path, Path]] = []
+        indexed: list[dict[str, Any]] = []
         values = {
             "capture": capture_id,
             "locale": locale,
@@ -949,6 +967,7 @@ class CaptureRunner:
                 if artifact.metadata:
                     planned_record["metadata"] = {
                         "source": inferred_metadata_path(source_suffix),
+                        "publish": inferred_metadata_path(str(destination)),
                         "status": "planned",
                     }
                 staged_records.append(planned_record)
@@ -965,12 +984,53 @@ class CaptureRunner:
                 "sha256": sha256(staged_source),
                 "renditions": [],
             }
+            publications.append((staged_source, destination))
+            published_metadata: Path | None = None
             if metadata_path is not None:
+                published_metadata = Path(inferred_metadata_path(str(destination)))
+                sidecar = self._sidecar_for(metadata_path, destination.name, staging_root)
+                publications.append((sidecar, published_metadata))
                 record["metadata"] = {
                     "source": inferred_metadata_path(source_suffix),
                     "sha256": sha256(metadata_path),
+                    "publish": str(published_metadata),
                 }
-            publications.append((staged_source, destination))
+
+            def index_entry(
+                staged: Path,
+                published_path: Path,
+                pipeline: str | None,
+                metadata: Path | None = None,
+                artifact_id: str = artifact.id,
+                artifact_type: str = artifact.type,
+            ) -> dict[str, Any]:
+                info = None
+                if artifact_type != "json":
+                    info = probe(staged, self.processor.ffprobe)
+
+                def relative(path: Path) -> str:
+                    return path.relative_to(artifact_root.resolve()).as_posix()
+
+                return {
+                    "path": relative(published_path),
+                    "capture": capture_id,
+                    "artifact": artifact_id,
+                    "type": artifact_type,
+                    "locale": locale,
+                    "theme": theme,
+                    "navigation": navigation,
+                    "pipeline": pipeline,
+                    "width": info.width if info else None,
+                    "height": info.height if info else None,
+                    "duration_seconds": info.duration
+                    if info and artifact_type == "video"
+                    else None,
+                    "sha256": sha256(staged),
+                    "metadata": relative(metadata) if metadata else None,
+                }
+
+            if not dry_run:
+                indexed.append(index_entry(staged_source, destination, None, published_metadata))
             for rendition_index, rendition in enumerate(artifact.renditions):
                 rendition_relative = published(rendition.publish_dir, rendition.extension)
                 rendition_destination = resolve_inside(artifact_root, rendition_relative)
@@ -998,8 +1058,40 @@ class CaptureRunner:
                     }
                 )
                 publications.append((staged_rendition, rendition_destination))
+                indexed.append(
+                    index_entry(staged_rendition, rendition_destination, rendition.pipeline)
+                )
             staged_records.append(record)
-        return staged_records, publications
+        return staged_records, publications, indexed
+
+    @staticmethod
+    def _publish(
+        config: AasgConfig,
+        artifact_root: Path,
+        key: VariantKey,
+        publications: list[tuple[Path, Path]],
+        indexed: list[dict[str, Any]],
+        report: Progress,
+    ) -> None:
+        for source, destination in publications:
+            publish_atomically(source, destination)
+        warning = update_index(artifact_root, key, indexed, set(config.captures))
+        if warning:
+            report(warning)
+
+    @staticmethod
+    def _sidecar_for(metadata_path: Path, media_name: str, staging_root: Path) -> Path:
+        """Copy semantic metadata so its media name matches the published file."""
+        try:
+            data = json.loads(metadata_path.read_text(encoding="utf-8"))
+            SemanticMetadata.model_validate(data)
+        except (OSError, ValueError) as error:
+            raise CaptureError(f"Invalid semantic metadata: {metadata_path.name}") from error
+        data["media"] = media_name
+        destination = staging_root / "sidecars" / inferred_metadata_path(media_name)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        return destination
 
     @staticmethod
     def _stage_metadata(
@@ -1049,7 +1141,7 @@ class CaptureRunner:
             raise CaptureError(f"Run {source_run.name} has no staged captures to render")
         run_root.mkdir(parents=True, exist_ok=True)
         manifest: dict[str, Any] = {
-            "schema": 6,
+            "schema": 7,
             "kind": "render",
             "dry_run": dry_run,
             "run_id": run_id,
@@ -1072,7 +1164,7 @@ class CaptureRunner:
                 if key not in configured:
                     raise ConfigurationError(f"Variant {key.name!r} is no longer configured")
                 capture = config.captures[key.capture]
-                staged, publications = self._collect_variant(
+                staged, publications, indexed = self._collect_variant(
                     config,
                     config_path,
                     artifact_root,
@@ -1087,8 +1179,7 @@ class CaptureRunner:
                 )
                 variant["artifacts"] = staged
                 if not dry_run:
-                    for source, destination in publications:
-                        publish_atomically(source, destination)
+                    self._publish(config, artifact_root, key, publications, indexed, report)
                 variant["status"] = "succeeded"
                 succeeded += 1
             except KeyboardInterrupt:

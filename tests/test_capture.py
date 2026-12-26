@@ -45,7 +45,7 @@ def test_dry_run_writes_resolved_manifest(tmp_path: Path) -> None:
     )
 
     assert outcome.failed == 0
-    assert outcome.manifest["schema"] == 6
+    assert outcome.manifest["schema"] == 7
     assert outcome.manifest["navigation"]["status"] == "ignored"
     assert outcome.manifest["show_taps"]["status"] == "ignored"
     assert outcome.manifest["variants"][0]["status"] == "succeeded"
@@ -151,7 +151,7 @@ def test_default_initialization_warning_does_not_block_capture(
     monkeypatch.setattr(
         "aasg.capture.run_supervised", lambda *args, **kwargs: CommandResult(0, 0.1)
     )
-    monkeypatch.setattr(runner, "_collect_variant", lambda *args, **kwargs: ([], []))
+    monkeypatch.setattr(runner, "_collect_variant", lambda *args, **kwargs: ([], [], []))
 
     outcome = runner.run(
         config=config,
@@ -181,7 +181,7 @@ def test_collected_artifact_records_semantic_metadata_checksum(tmp_path: Path, m
     runner = CaptureRunner()
     monkeypatch.setattr(runner, "_validate", lambda *args: None)
 
-    records, _ = runner._collect_variant(
+    records, _, _ = runner._collect_variant(
         config,
         path,
         tmp_path / "artifacts",
@@ -198,6 +198,7 @@ def test_collected_artifact_records_semantic_metadata_checksum(tmp_path: Path, m
     assert records[0]["metadata"] == {
         "source": "aasg/screenshots/en/home-light.metadata.json",
         "sha256": hashlib.sha256(metadata.read_bytes()).hexdigest(),
+        "publish": str(tmp_path / "artifacts/screenshots/raw/en/home-light.metadata.json"),
     }
 
 
@@ -510,7 +511,7 @@ def test_video_capture_applies_and_restores_show_taps_before_collection(
 
     def collect(*args, **kwargs):  # type: ignore[no-untyped-def]
         assert controller.current_state == controller.original_state
-        return [], []
+        return [], [], []
 
     monkeypatch.setattr(runner, "_collect_variant", collect)
 
@@ -547,7 +548,7 @@ def test_show_taps_restoration_failure_prevents_video_publication(
     def collect(*args, **kwargs):  # type: ignore[no-untyped-def]
         nonlocal collected
         collected = True
-        return [], []
+        return [], [], []
 
     monkeypatch.setattr(runner, "_collect_variant", collect)
 

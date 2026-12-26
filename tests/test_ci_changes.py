@@ -20,7 +20,7 @@ ALL = {"python", "testkit", "plugin", "documentation"}
     ("paths", "expected"),
     [
         (["android-studio-plugin/src/main/kotlin/Editor.kt"], {"plugin"}),
-        (["android-studio-plugin/schema-descriptions.json"], {"plugin"}),
+        (["src/aasg/schema_descriptions.json"], {"python", "plugin"}),
         (["android-testkit/gradle.properties"], {"testkit"}),
         (["src/aasg/media.py", "tests/test_media.py"], {"python"}),
         (["tools/new_tool.py"], {"python"}),

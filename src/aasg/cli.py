@@ -7,10 +7,10 @@ import shutil
 import signal
 import sys
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext, redirect_stdout
 from pathlib import Path
 from types import FrameType
-from typing import Annotated
+from typing import Annotated, Any, NoReturn
 
 import typer
 from pydantic import ValidationError
@@ -26,6 +26,7 @@ from aasg.android import (
     discover_devices,
     enrich_device,
     navigation_state,
+    redact_error,
     require_active_navigation,
 )
 from aasg.capture import (
@@ -37,6 +38,7 @@ from aasg.capture import (
     expand_navigation_modes,
     expand_variant_ids,
     has_selectable_navigation,
+    published_asset_paths,
     renderable_variants,
     selection_for,
 )
@@ -55,6 +57,7 @@ from aasg.frames import (
     refresh_source,
     resolve_frame,
 )
+from aasg.index import index_path
 from aasg.media import MediaProcessor
 from aasg.models import (
     AasgConfig,
@@ -65,6 +68,7 @@ from aasg.models import (
 )
 from aasg.preflight import ffmpeg_encoder_check, require_media_prerequisites
 from aasg.runs import VariantKey, latest_capture_run, load_run, unfinished_variants
+from aasg.schema import generate_schema
 from aasg.state import load_selection, save_selection
 
 app = typer.Typer(
@@ -109,13 +113,47 @@ def _previous_selection_summary(previous: dict[str, object], config: AasgConfig)
     )
 
 
-def _fail(error: Exception) -> None:
+JsonOption = Annotated[
+    bool, typer.Option("--json", help="Print one JSON object on standard output.")
+]
+
+
+def _emit(payload: object) -> None:
+    typer.echo(json.dumps(payload))
+
+
+@contextmanager
+def _stdout_reserved(json_output: bool) -> Iterator[None]:
+    """Send prompts and tool output to stderr so stdout carries only JSON."""
+    with redirect_stdout(sys.stderr) if json_output else nullcontext():
+        yield
+
+
+def _fail_interrupted(error: BaseException, json_output: bool) -> NoReturn:
+    console.print("[yellow]Interrupted[/yellow]")
+    code = int(ExitCode.INTERRUPTED)
+    if json_output:
+        _emit({"error": {"type": "Interrupted", "message": "Interrupted", "exit_code": code}})
+    raise typer.Exit(code) from error
+
+
+def _fail(error: Exception, json_output: bool = False) -> NoReturn:
     if isinstance(error, AasgError):
         code = int(error.exit_code)
     elif isinstance(error, ValidationError):
         code = int(ExitCode.USAGE)
     else:
         code = int(ExitCode.PROCESSING_FAILED)
+    if json_output:
+        _emit(
+            {
+                "error": {
+                    "type": type(error).__name__,
+                    "message": redact_error(error),
+                    "exit_code": code,
+                }
+            }
+        )
     console.print(f"[red]Error:[/red] {error}")
     raise typer.Exit(code) from error
 
@@ -134,25 +172,111 @@ def initialize(
     destination: Annotated[
         Path, typer.Argument(help="Configuration file to create.", dir_okay=False)
     ] = Path("aasg.yaml"),
+    json_output: JsonOption = False,
 ) -> None:
     """Create a commented starter configuration."""
     if destination.exists():
-        _fail(ConfigurationError(f"Refusing to overwrite existing file: {destination}"))
-    destination.write_text(STARTER_CONFIG, encoding="utf-8")
+        _fail(
+            ConfigurationError(f"Refusing to overwrite existing file: {destination}"), json_output
+        )
+    try:
+        destination.write_text(STARTER_CONFIG, encoding="utf-8")
+    except OSError as error:
+        _fail(error, json_output)
+    if json_output:
+        _emit({"created": str(destination)})
+        return
     console.print(f"Created [bold]{destination}[/bold]")
 
 
 @config_app.command("validate")
-def validate_config(config_path: ConfigOption = Path("aasg.yaml")) -> None:
+def validate_config(
+    config_path: ConfigOption = Path("aasg.yaml"), json_output: JsonOption = False
+) -> None:
     """Strictly validate a project configuration."""
     try:
         config = load_config(config_path)
     except Exception as error:
-        _fail(error)
+        _fail(error, json_output)
+    if json_output:
+        _emit(
+            {
+                "valid": True,
+                "schema": config.schema_version,
+                "captures": len(config.captures),
+                "pipelines": len(config.pipelines),
+            }
+        )
+        return
     console.print(
         f"Valid schema {config.schema_version}: {len(config.captures)} capture(s), "
         f"{len(config.pipelines)} pipeline(s)"
     )
+
+
+@app.command("schema")
+def print_schema() -> None:
+    """Print the JSON Schema of aasg.yaml, with field descriptions."""
+    typer.echo(json.dumps(generate_schema(), indent=2))
+
+
+@app.command("list")
+def list_configured(
+    config_path: ConfigOption = Path("aasg.yaml"), json_output: JsonOption = False
+) -> None:
+    """List the configured captures, groups, locales, themes, and pipelines."""
+    try:
+        config = load_config(config_path)
+        artifact_root = project_path(config_path, config.project.artifact_root)
+    except Exception as error:
+        _fail(error, json_output)
+    captures: list[dict[str, Any]] = [
+        {
+            "id": capture_id,
+            "label": capture.label,
+            "description": capture.description,
+            "test": capture.test,
+            "navigation": capture.navigation,
+            "locales": [*(capture.locales or config.variants.locales)],
+            "themes": [*(capture.themes or config.variants.themes)],
+            "artifacts": [
+                {
+                    "id": artifact.id,
+                    "type": artifact.type,
+                    "metadata": artifact.metadata,
+                    "pipelines": [rendition.pipeline for rendition in artifact.renditions],
+                }
+                for artifact in capture.artifacts
+            ],
+        }
+        for capture_id, capture in config.captures.items()
+    ]
+    if json_output:
+        _emit(
+            {
+                "captures": captures,
+                "groups": config.variants.groups,
+                "locales": config.variants.locales,
+                "themes": config.variants.themes,
+                "pipelines": list(config.pipelines),
+                "index": str(index_path(artifact_root)),
+            }
+        )
+        return
+    table = Table("Capture", "Label", "Artifacts", "Locales", "Themes", "Navigation")
+    for item in captures:
+        table.add_row(
+            item["id"],
+            Text(item["label"]),
+            ", ".join(f"{artifact['id']} ({artifact['type']})" for artifact in item["artifacts"]),
+            ", ".join(item["locales"]),
+            ", ".join(item["themes"]),
+            item["navigation"],
+        )
+    output = Console()
+    output.print(table)
+    for name, members in config.variants.groups.items():
+        output.print(f"Group {name}: {', '.join(members)}", markup=False)
 
 
 @app.command()
@@ -344,7 +468,7 @@ def capture(
     non_interactive: Annotated[bool, typer.Option("--non-interactive")] = False,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
     verbose: Annotated[bool, typer.Option("--verbose")] = False,
-    json_output: Annotated[bool, typer.Option("--json")] = False,
+    json_output: JsonOption = False,
 ) -> None:
     """Run configured capture variants and publish their artifacts."""
     try:
@@ -358,34 +482,33 @@ def capture(
             if selection is None:
                 console.print(f"Nothing to rerun: every variant in {previous_run.name} succeeded")
                 if json_output:
-                    typer.echo(
-                        json.dumps(
-                            {
-                                "run": str(previous_run),
-                                "succeeded": 0,
-                                "failed": 0,
-                                "assets": [],
-                            }
+                    _emit(
+                        _summary(
+                            config,
+                            config_path,
+                            CaptureOutcome(previous_run, 0, 0, 0, {}),
                         )
                     )
                 return
         else:
-            selection = _resolve_selection(
-                config,
-                config_path,
-                capture_ids=capture_ids,
-                locales=locales,
-                themes=themes,
-                navigation_modes=navigation_modes,
-                all_captures=all_captures,
-                non_interactive=non_interactive,
-            )
+            with _stdout_reserved(json_output):
+                selection = _resolve_selection(
+                    config,
+                    config_path,
+                    capture_ids=capture_ids,
+                    locales=locales,
+                    themes=themes,
+                    navigation_modes=navigation_modes,
+                    all_captures=all_captures,
+                    non_interactive=non_interactive,
+                )
 
         if dry_run:
             device = Device(device_serial or "dry-run", "device")
         else:
             discovered = discover_devices(config.android.adb)
-            device = _choose_device(discovered, device_serial, non_interactive)
+            with _stdout_reserved(json_output):
+                device = _choose_device(discovered, device_serial, non_interactive)
             device = enrich_device(config.android.adb, device)
             if (device.api or 0) < config.android.min_api:
                 raise PrerequisiteError(
@@ -404,7 +527,7 @@ def capture(
             )
         if not dry_run:
             require_media_prerequisites(config, config_path, selection.captures)
-        with _sigterm_as_interrupt():
+        with _sigterm_as_interrupt(), _stdout_reserved(json_output):
             outcome = CaptureRunner().run(
                 config=config,
                 config_path=config_path,
@@ -414,7 +537,7 @@ def capture(
                 verbose=verbose,
                 progress=_progress,
             )
-        _report_outcome(outcome, dry_run=dry_run, json_output=json_output)
+        _report_outcome(config, config_path, outcome, dry_run=dry_run, json_output=json_output)
         restoration = outcome.manifest.get("navigation", {}).get("restoration", {})
         if isinstance(restoration, dict) and restoration.get("status") == "failed":
             console.print(
@@ -435,10 +558,9 @@ def capture(
     except typer.Exit:
         raise
     except KeyboardInterrupt as error:
-        console.print("[yellow]Interrupted[/yellow]")
-        raise typer.Exit(int(ExitCode.INTERRUPTED)) from error
+        _fail_interrupted(error, json_output)
     except Exception as error:
-        _fail(error)
+        _fail(error, json_output)
 
 
 @app.command("render")
@@ -449,7 +571,7 @@ def render_run(
     ] = None,
     config_path: ConfigOption = Path("aasg.yaml"),
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
-    json_output: Annotated[bool, typer.Option("--json")] = False,
+    json_output: JsonOption = False,
 ) -> None:
     """Re-render and republish a previous run's captures without a device."""
     try:
@@ -467,7 +589,7 @@ def render_run(
             require_media_prerequisites(
                 config, config_path, [item for item in captures if item in config.captures]
             )
-        with _sigterm_as_interrupt():
+        with _sigterm_as_interrupt(), _stdout_reserved(json_output):
             outcome = CaptureRunner().render(
                 config=config,
                 config_path=config_path,
@@ -476,16 +598,15 @@ def render_run(
                 dry_run=dry_run,
                 progress=_progress,
             )
-        _report_outcome(outcome, dry_run=dry_run, json_output=json_output)
+        _report_outcome(config, config_path, outcome, dry_run=dry_run, json_output=json_output)
         if outcome.exit_code:
             raise typer.Exit(outcome.exit_code)
     except typer.Exit:
         raise
     except KeyboardInterrupt as error:
-        console.print("[yellow]Interrupted[/yellow]")
-        raise typer.Exit(int(ExitCode.INTERRUPTED)) from error
+        _fail_interrupted(error, json_output)
     except Exception as error:
-        _fail(error)
+        _fail(error, json_output)
 
 
 def _resolve_selection(
@@ -597,15 +718,65 @@ def _progress(message: str) -> None:
     console.print(message, markup=False, highlight=False, soft_wrap=True)
 
 
-def _report_outcome(outcome: CaptureOutcome, *, dry_run: bool, json_output: bool) -> None:
-    summary = {
-        "run": str(outcome.run_root),
+def _summary(config: AasgConfig, config_path: Path, outcome: CaptureOutcome) -> dict[str, Any]:
+    """Describe a run well enough that callers need not parse its manifest or logs."""
+    run_root = outcome.run_root
+    manifest = outcome.manifest
+    project_root = config_path.resolve().parent
+    variants: list[dict[str, Any]] = []
+    for record in manifest.get("variants", []):
+        item = {field: record.get(field) for field in VariantKey._fields}
+        item["status"] = record.get("status")
+        for field in ("error", "exit_code", "duration_seconds"):
+            if field in record:
+                item[field] = record[field]
+        if "log" in record:
+            item["log"] = str(run_root / record["log"])
+        item["assets"] = published_asset_paths({"variants": [record]}, project_root)
+        variants.append(item)
+    index = index_path(project_path(config_path, config.project.artifact_root))
+    summary: dict[str, Any] = {
+        "run": str(run_root),
+        "manifest": str(run_root / "run.json"),
+        "index": str(index) if index.is_file() else None,
         "succeeded": outcome.succeeded,
         "failed": outcome.failed,
-        "assets": outcome.manifest.get("assets", []),
+        "exit_code": outcome.exit_code,
+        "assets": manifest.get("assets", []),
+        "variants": variants,
     }
+    # Failures before or after the variants themselves are reported at the top level.
+    if "prepare_error" in manifest:
+        summary["error"] = {
+            "message": manifest["prepare_error"],
+            "log": str(run_root / "prepare.log"),
+        }
+    warnings: list[str] = []
+    for name in ("navigation", "show_taps", "defaults"):
+        section = manifest.get(name) or {}
+        if section.get("status") == "failed" and "error" not in summary:
+            summary["error"] = {"message": section.get("error")}
+        elif section.get("status") == "warning":
+            warnings.append(f"{name}: {section.get('error', 'could not be applied')}")
+        restoration = section.get("restoration") or {}
+        if restoration.get("status") in {"failed", "warning"}:
+            detail = restoration.get("manual_command") or restoration.get("error") or ""
+            warnings.append(f"{name} restoration {restoration['status']}: {detail}".rstrip(": "))
+    if warnings:
+        summary["warnings"] = warnings
+    return summary
+
+
+def _report_outcome(
+    config: AasgConfig,
+    config_path: Path,
+    outcome: CaptureOutcome,
+    *,
+    dry_run: bool,
+    json_output: bool,
+) -> None:
     if json_output:
-        typer.echo(json.dumps(summary))
+        _emit(_summary(config, config_path, outcome))
         return
     console.print(
         f"Run complete: [green]{outcome.succeeded} succeeded[/green], "
@@ -621,8 +792,8 @@ def _report_outcome(outcome: CaptureOutcome, *, dry_run: bool, json_output: bool
         for variant in failures:
             key = VariantKey.from_record(variant)
             _progress(f"  {key.name}: {variant.get('error', 'unknown error')}")
-    assets = summary["assets"]
-    if isinstance(assets, list) and assets:
+    assets = outcome.manifest.get("assets", [])
+    if assets:
         label = "Planned assets" if dry_run else "Generated assets"
         console.print(f"{label}:")
         for asset in assets:
@@ -638,7 +809,7 @@ def process_media(
     metadata: Annotated[Path | None, typer.Option("--metadata", dir_okay=False)] = None,
     theme: Annotated[str | None, typer.Option("--theme")] = None,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
-    json_output: Annotated[bool, typer.Option("--json")] = False,
+    json_output: JsonOption = False,
 ) -> None:
     """Apply a configured media pipeline to an existing file."""
     try:
@@ -667,13 +838,14 @@ def process_media(
             if not dry_run:
                 console.print(f"Wrote [bold]{output}[/bold]")
     except Exception as error:
-        _fail(error)
+        _fail(error, json_output)
 
 
 @frames_app.command("list")
 def frames_list(
     source_name: Annotated[str, typer.Argument()],
     config_path: ConfigOption = Path("aasg.yaml"),
+    json_output: JsonOption = False,
 ) -> None:
     """List frame IDs exposed by a remote source."""
     try:
@@ -681,10 +853,14 @@ def frames_list(
         source = config.frame_sources.get(source_name)
         if not isinstance(source, RemoteFrameSource):
             raise CaptureError(f"Remote frame source not found: {source_name}")
-        for frame_id in list_frames(source_name, source):
+        frame_ids = list_frames(source_name, source)
+        if json_output:
+            _emit({"source": source_name, "frames": list(frame_ids)})
+            return
+        for frame_id in frame_ids:
             typer.echo(frame_id)
     except Exception as error:
-        _fail(error)
+        _fail(error, json_output)
 
 
 @frames_app.command("fetch")
@@ -692,36 +868,43 @@ def frames_fetch(
     source_name: Annotated[str, typer.Argument()],
     frame_id: Annotated[str, typer.Argument()],
     config_path: ConfigOption = Path("aasg.yaml"),
+    json_output: JsonOption = False,
 ) -> None:
     """Fetch and cache one device frame."""
     try:
         config = load_config(config_path)
         asset = resolve_frame(config, config_path, source_name, frame_id)
+        if json_output:
+            _emit({"frame": asset.frame_id, "path": str(asset.frame_path.parent)})
+            return
         console.print(f"Cached [bold]{asset.frame_id}[/bold] at {asset.frame_path.parent}")
     except Exception as error:
-        _fail(error)
+        _fail(error, json_output)
 
 
 @frames_app.command("refresh")
 def frames_refresh(
     source_name: Annotated[str | None, typer.Argument()] = None,
     config_path: ConfigOption = Path("aasg.yaml"),
+    json_output: JsonOption = False,
 ) -> None:
     """Explicitly refresh one or all remote frame indexes."""
     try:
         config = load_config(config_path)
-        refreshed = 0
+        refreshed: list[str] = []
         for name, source in config.frame_sources.items():
             if source_name and name != source_name:
                 continue
             if isinstance(source, RemoteFrameSource):
                 refresh_source(name, source)
-                refreshed += 1
+                refreshed.append(name)
                 console.print(f"Refreshed [bold]{name}[/bold]")
         if not refreshed:
             raise CaptureError("No matching remote frame source")
+        if json_output:
+            _emit({"refreshed": refreshed})
     except Exception as error:
-        _fail(error)
+        _fail(error, json_output)
 
 
 def _prompt_many(

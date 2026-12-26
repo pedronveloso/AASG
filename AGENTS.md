@@ -26,7 +26,7 @@ upload, or bundled FFmpeg/device artwork without an explicit product decision.
 - `android-studio-plugin/` is the independently versioned Android Studio editor plugin.
 - `tools/generate_ide_schema.py` generates the plugin's bundled JSON Schema from the Python
   configuration models, with field documentation from
-  `android-studio-plugin/schema-descriptions.json`.
+  `src/aasg/schema_descriptions.json`.
 
 ## Engineering rules
 
