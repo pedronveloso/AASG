@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "media": "menu-light.png",
+  "regions": {
+    "menu": {
+      "x": 581,
+      "y": 270,
+      "width": 425,
+      "height": 672
+    }
+  }
+}

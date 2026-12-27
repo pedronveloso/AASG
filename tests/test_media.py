@@ -367,6 +367,35 @@ def test_image_pipeline_operations_and_directional_alpha(tmp_path: Path) -> None
     assert pixels[(10 * 100 + 50) * 4 + 3] > pixels[(79 * 100 + 50) * 4 + 3]
 
 
+@pytest.mark.parametrize(
+    "step",
+    [
+        {"type": "pad", "width": 80, "height": 60},
+        {"type": "resize", "width": 80, "height": 60, "fit": "contain"},
+    ],
+)
+def test_transparent_padding_stays_transparent_on_opaque_input(
+    tmp_path: Path, step: dict[str, object]
+) -> None:
+    source = tmp_path / "source.png"
+    make_image(source, size="40x40")
+    path = write_config(tmp_path, {"pipelines": {"padded": {"steps": [step]}}})
+    config = load_config(path)
+    output = tmp_path / "padded.png"
+
+    MediaProcessor().process(
+        source,
+        output,
+        config.pipelines["padded"],
+        config=config,
+        config_path=path,
+    )
+
+    pixels = rgba_pixels(output)
+    assert pixels[3] == 0
+    assert pixels[(30 * 80 + 40) * 4 + 3] == 255
+
+
 def test_metadata_must_name_its_media(tmp_path: Path) -> None:
     source = tmp_path / "source.png"
     make_image(source)

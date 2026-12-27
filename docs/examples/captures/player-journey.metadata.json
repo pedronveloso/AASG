@@ -1,0 +1,40 @@
+{
+  "schema": 2,
+  "media": "player-journey.mp4",
+  "coordinate_space": {
+    "width": 1080,
+    "height": 2400,
+    "origin": "top-left"
+  },
+  "gestures": [
+    {
+      "type": "tap",
+      "at_ms": 704,
+      "cue_lead_ms": 120,
+      "x": 540,
+      "y": 1986
+    },
+    {
+      "type": "drag",
+      "at_ms": 2596,
+      "cue_lead_ms": 120,
+      "points": [
+        {
+          "offset_ms": 0,
+          "x": 435,
+          "y": 1755
+        },
+        {
+          "offset_ms": 225,
+          "x": 644,
+          "y": 1755
+        },
+        {
+          "offset_ms": 450,
+          "x": 854,
+          "y": 1755
+        }
+      ]
+    }
+  ]
+}

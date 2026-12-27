@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "media": "player.png",
+  "regions": {
+    "cover": {
+      "x": 42,
+      "y": 312,
+      "width": 996,
+      "height": 996
+    }
+  }
+}

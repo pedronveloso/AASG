@@ -41,3 +41,29 @@
   border-color: #ff9f43;
   color: #1f1304;
 }
+
+/* Visual examples: captioned media in a row that wraps on narrow screens. */
+.sl-markdown-content .examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.sl-markdown-content .examples figure {
+  flex: 1 1 9rem;
+  max-width: 17rem;
+  margin: 0;
+}
+
+.sl-markdown-content .examples :is(img, video) {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.5rem;
+}
+
+.sl-markdown-content .examples figcaption {
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-2);
+}

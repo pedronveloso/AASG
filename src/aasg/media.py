@@ -283,6 +283,8 @@ class MediaProcessor:
             elif step.fit == "contain":
                 expression = (
                     f"scale={step.width}:{step.height}:force_original_aspect_ratio=decrease,"
+                    # Without an alpha channel the transparent padding would render as black.
+                    "format=rgba,"
                     f"pad={step.width}:{step.height}:(ow-iw)/2:(oh-ih)/2:color=black@0"
                 )
             else:
@@ -306,7 +308,9 @@ class MediaProcessor:
         if isinstance(step, PadStep):
             if step.width < info.width or step.height < info.height:
                 raise ProcessingError("pad dimensions cannot be smaller than the input")
-            expression = f"pad={step.width}:{step.height}:(ow-iw)/2:(oh-ih)/2:color={step.color}"
+            expression = (
+                f"format=rgba,pad={step.width}:{step.height}:(ow-iw)/2:(oh-ih)/2:color={step.color}"
+            )
             return (
                 self._filtered(source, output, expression, info),
                 MediaInfo(info.kind, step.width, step.height, info.duration),

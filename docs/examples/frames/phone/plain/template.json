@@ -1,0 +1,18 @@
+{
+  "frame": "frame.png",
+  "mask": "mask.png",
+  "screen": {
+    "x": 170,
+    "y": 170,
+    "width": 1080,
+    "height": 2400
+  },
+  "frameSize": {
+    "width": 1420,
+    "height": 2740
+  },
+  "sha256": {
+    "frame": "655ffc22ff44b8f27cc334d30e21812d5ae56fb929d2772c222d24e72d47278a",
+    "mask": "f4e7c0369d845e94da6d71944b22a4b399d2437cae33f6f14ee0294fa5e80c57"
+  }
+}
