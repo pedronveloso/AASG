@@ -225,6 +225,7 @@ pipelines:
 
 <div class="examples">
 <figure><img src="../../media/examples/blur.webp" alt="Blurred chat screen" loading="lazy" /><figcaption><code>blur</code> over the whole screen.</figcaption></figure>
+<figure><img src="../../media/examples/redact-before.webp" alt="Chat screen showing the contact name" loading="lazy" /><figcaption>The capture, before redaction.</figcaption></figure>
 <figure><img src="../../media/examples/redact-blur.webp" alt="App bar with the contact name blurred" loading="lazy" /><figcaption><code>redact</code> with <code>mode: blur</code>.</figcaption></figure>
 <figure><img src="../../media/examples/redact-solid.webp" alt="App bar with the contact name covered by a grey box" loading="lazy" /><figcaption><code>redact</code> with <code>mode: solid</code>.</figcaption></figure>
 </div>

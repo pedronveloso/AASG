@@ -30,7 +30,7 @@ def test_guides_show_the_pipelines_that_rendered_their_examples() -> None:
     assert set(shown) == set(examples)
 
 
-def test_guides_only_reference_committed_media() -> None:
+def test_guides_reference_exactly_the_committed_media() -> None:
     media = ROOT / "docs" / "public" / "media" / "examples"
     referenced: set[str] = set()
     for guide in GUIDES.glob("*.md"):
@@ -38,4 +38,4 @@ def test_guides_only_reference_committed_media() -> None:
             re.findall(r'src="\.\./\.\./media/examples/([^"]+)"', guide.read_text("utf-8"))
         )
     assert referenced
-    assert referenced <= {path.name for path in media.iterdir()}
+    assert referenced == {path.name for path in media.iterdir() if not path.name.startswith(".")}
