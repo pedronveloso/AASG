@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { relative, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 
 const output = resolve('dist');
 const contentRoot = resolve('src/content/docs');
@@ -65,6 +65,11 @@ for (const file of sourceFiles(contentRoot).filter((entry) => /\.(md|mdx)$/.test
 
 for (const file of sourceFiles(output).filter((entry) => entry.endsWith('.html'))) {
   const html = readFileSync(file, 'utf8');
+  for (const [, target] of html.matchAll(/<(?:img|video)\b[^>]*?\bsrc="(\.\.?\/[^"]+)"/g)) {
+    if (!existsSync(resolve(dirname(file), target))) {
+      throw new Error(`Missing media in ${file}: ${target}`);
+    }
+  }
   for (const [, target] of html.matchAll(/\bhref="(\/[^"#?][^"]*)"/g)) {
     if (!target.startsWith(deploymentBase)) {
       throw new Error(`Link is missing the deployment base in ${file}: ${target}`);

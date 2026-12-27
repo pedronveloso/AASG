@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "media": "dialog-light.png",
+  "regions": {
+    "dialog": {
+      "x": 120,
+      "y": 959,
+      "width": 840,
+      "height": 547
+    }
+  }
+}

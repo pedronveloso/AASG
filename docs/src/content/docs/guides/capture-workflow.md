@@ -21,6 +21,27 @@ aasg capture --all --locale all --theme all --navigation all \
 Two locales and two themes make four runs of a capture. With `navigation: all`, the two
 navigation modes make it eight.
 
+One capture of a chat screen, expanded over three locales and two themes:
+
+<div class="examples">
+<figure><img src="../../media/examples/chat-light.webp" alt="English chat, light theme" loading="lazy" /><figcaption><code>en</code>, light</figcaption></figure>
+<figure><img src="../../media/examples/chat-es-light.webp" alt="Spanish chat, light theme" loading="lazy" /><figcaption><code>es-ES</code>, light</figcaption></figure>
+<figure><img src="../../media/examples/chat-ja-light.webp" alt="Japanese chat, light theme" loading="lazy" /><figcaption><code>ja-JP</code>, light</figcaption></figure>
+</div>
+
+<div class="examples">
+<figure><img src="../../media/examples/chat-dark.webp" alt="English chat, dark theme" loading="lazy" /><figcaption><code>en</code>, dark</figcaption></figure>
+<figure><img src="../../media/examples/chat-es-dark.webp" alt="Spanish chat, dark theme" loading="lazy" /><figcaption><code>es-ES</code>, dark</figcaption></figure>
+<figure><img src="../../media/examples/chat-ja-dark.webp" alt="Japanese chat, dark theme" loading="lazy" /><figcaption><code>ja-JP</code>, dark</figcaption></figure>
+</div>
+
+`navigation: all` adds the two Android navigation modes:
+
+<div class="examples">
+<figure><img src="../../media/examples/navigation-gestural.webp" alt="Chat screen with the gesture bar" loading="lazy" /><figcaption><code>gestural</code></figcaption></figure>
+<figure><img src="../../media/examples/navigation-three-button.webp" alt="Chat screen with back, home, and recents buttons" loading="lazy" /><figcaption><code>three-button</code></figcaption></figure>
+</div>
+
 ## Follow progress and rerun failures
 
 `aasg capture` prints each variant as it starts and finishes, with the error and log

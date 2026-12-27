@@ -1,0 +1,135 @@
+# Pipelines behind the visual examples in the documentation.
+# Render them with: uv run python docs/examples/render.py
+schema: 9
+android:
+  prepare_tasks: []
+  test_task: ":app:connectedDebugAndroidTest"
+  additional_output_dir: app/build/outputs/connected_android_test_additional_output
+  locale_argument: screenshotLocale
+  theme_argument: screenshotTheme
+variants:
+  locales: {en: English}
+  themes: {light: Light, dark: Dark}
+captures: {}
+
+frame_sources:
+  docs-frames:
+    kind: local
+    root: frames
+    license: Apache-2.0
+
+pipelines:
+  resize-contain:
+    steps:
+      - {type: resize, width: 1080, height: 1080, fit: contain}
+  resize-cover:
+    steps:
+      - {type: resize, width: 1080, height: 1080, fit: cover}
+  resize-stretch:
+    steps:
+      - {type: resize, width: 1080, height: 1080, fit: stretch}
+
+  crop-literal:
+    steps:
+      - {type: crop, x: 0, y: 0, width: 1080, height: 1200}
+  menu-crop:
+    steps:
+      - {type: crop, region: menu, padding: 64}
+  menu-highlight:
+    steps:
+      - {type: crop, region: menu, padding: 64}
+      - {type: feather, pixels: 64}
+  dialog-crop:
+    steps:
+      - {type: crop, region: dialog, padding: 90}
+  dialog-highlight:
+    steps:
+      - {type: crop, region: dialog, padding: 90}
+      - {type: feather, pixels: 90}
+
+  pad-color:
+    steps:
+      - {type: pad, width: 1240, height: 2560, color: "#3D5F90"}
+  pad-background:
+    steps:
+      - {type: pad, width: 1240, height: 2560}
+      - type: background
+        color: {light: "#C9DAF8", dark: "#14213D"}
+
+  blur:
+    steps:
+      - {type: blur, sigma: 12}
+  redact-blur:
+    steps:
+      - {type: redact, regions: [contact-name]}
+      - {type: crop, x: 0, y: 0, width: 1080, height: 420}
+  redact-solid:
+    steps:
+      - {type: redact, regions: [contact-name], mode: solid, color: "#54656F"}
+      - {type: crop, x: 0, y: 0, width: 1080, height: 420}
+
+  edge-fade:
+    steps:
+      - {type: edge_fade, edges: [bottom], pixels: 900}
+
+  frame:
+    steps:
+      - {type: device_frame, source: docs-frames, frame: phone/plain}
+  frame-background:
+    steps:
+      - type: device_frame
+        source: docs-frames
+        frame: phone/plain
+        background: "#C9DAF8"
+  frame-cropped:
+    steps:
+      - type: device_frame
+        source: docs-frames
+        frame: phone/plain
+        background: "#C9DAF8"
+        crop_to_frame: true
+  frame-contain:
+    steps:
+      - {type: crop, region: cover}
+      - type: device_frame
+        source: docs-frames
+        frame: phone/plain
+        fit: contain
+        crop_to_frame: true
+  frame-cover:
+    steps:
+      - {type: crop, region: cover}
+      - type: device_frame
+        source: docs-frames
+        frame: phone/plain
+        fit: cover
+        crop_to_frame: true
+  frame-stretch:
+    steps:
+      - {type: crop, region: cover}
+      - type: device_frame
+        source: docs-frames
+        frame: phone/plain
+        fit: stretch
+        crop_to_frame: true
+
+  gestures:
+    steps:
+      - {type: gesture_overlay, radius_px: 60}
+      - {type: resize, width: 360, height: 800}
+  gestures-reduced:
+    steps:
+      - {type: gesture_overlay, radius_px: 60, motion: reduced, trail: false}
+      - {type: resize, width: 360, height: 800}
+  gestures-colors:
+    steps:
+      - type: gesture_overlay
+        radius_px: 60
+        color: "#FFD166"
+        halo_color: "#EF476FC0"
+      - {type: resize, width: 360, height: 800}
+  trim-fade:
+    steps:
+      - {type: trim, start_seconds: 2.0, duration_seconds: 4.0}
+      - {type: temporal_fade, in_seconds: 0.8, out_seconds: 0.8}
+      - {type: resize, width: 360, height: 800}
