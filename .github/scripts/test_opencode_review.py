@@ -1,6 +1,8 @@
 import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 import urllib.error
@@ -58,6 +60,14 @@ class ReviewTest(unittest.TestCase):
         self.assertNotIn("sk-123", lines[0])
         self.assertNotIn("private", lines[0])
         self.assertIn('"status": "401"', lines[0])
+
+    def test_error_lines_redact_other_likely_credentials(self):
+        message = "Bearer abc.def and ?api_key=zzz&x=1 and sk-qqq"
+        event = {"type": "error", "error": {"message": message}}
+        line = review.error_lines(json.dumps(event), None)[0]
+        for secret in ("abc.def", "zzz", "qqq"):
+            self.assertNotIn(secret, line)
+        self.assertIn("&x=1", line)
 
     def test_only_threads_started_by_the_review_are_tracked(self):
         marked = "x\n\n<!-- opencode-review:0123456789ab -->"
@@ -198,6 +208,22 @@ class CommandTest(unittest.TestCase):
             review.post(self.events())
         self.assertNotIn("comments", self.posted[0])
         self.assertIn("Leaks the token", self.posted[0]["body"])
+
+    def test_errors_command_prints_each_error_or_says_there_is_none(self):
+        script = review.__file__
+        events = Path("events.jsonl")
+        for text, expected in (
+            ('{"type": "error", "error": {"status": 429}}', '{"status": "429"}'),
+            ("", "no error event in the output"),
+        ):
+            events.write_text(text)
+            result = subprocess.run(
+                [sys.executable, script, "errors", str(events)],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertEqual(f"OpenCode error: {expected}\n", result.stdout)
 
 
 if __name__ == "__main__":

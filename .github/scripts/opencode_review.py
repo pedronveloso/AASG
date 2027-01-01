@@ -24,6 +24,7 @@ MAX_COMMENTS = 25
 HEADING = "### OpenCode review"
 # GitHub rejects a review body over 65,536 characters.
 MAX_BODY = 65000
+CREDENTIAL = re.compile(r"(?i)\b(bearer\s+|(?:api[_-]?key|token|secret|password)=|sk-)[^\s\"'&]+")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
 
@@ -229,6 +230,7 @@ def error_lines(events, secret):
         fields = {key: str(error[key]) for key in ("type", "status", "message") if key in error}
         if secret:
             fields = {key: value.replace(secret, "***") for key, value in fields.items()}
+        fields = {key: CREDENTIAL.sub(r"\1***", value) for key, value in fields.items()}
         # JSON keeps each error on one line, so its text cannot start a workflow command.
         found.append(json.dumps({key: value[:500] for key, value in fields.items()}))
     return found
