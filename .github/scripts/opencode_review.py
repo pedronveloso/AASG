@@ -285,11 +285,18 @@ def review_body(summary, comments, unplaced, first_run):
     parts = [HEADING]
     if text := summary.strip() or fallback:
         parts.append(text)
+    body = "\n\n".join(parts)[:MAX_BODY]
     if unplaced:
-        parts.append("Not tied to a changed line:\n\n" + "\n\n".join(unplaced))
-    body = "\n\n".join(parts)
-    if len(body) > MAX_BODY:
-        body = body[:MAX_BODY] + "\n\n(Truncated: too long for one review.)"
+        body += "\n\nNot tied to a changed line:"
+        left_out = 0
+        # Only whole findings, so that every marker in the body is intact.
+        for item in unplaced:
+            if len(body) + len(item) + 2 > MAX_BODY:
+                left_out += 1
+            else:
+                body += "\n\n" + item
+        if left_out:
+            body += f"\n\nFindings left out for length: {left_out}."
     return body
 
 

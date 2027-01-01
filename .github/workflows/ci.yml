@@ -66,6 +66,7 @@ jobs:
       - run: uv run ruff check .
       - run: uv run mypy
       - run: uv run pytest
+      - run: uv run python -m unittest discover -s .github/scripts -p 'test_opencode_review.py'
       - run: uv build
 
   testkit:

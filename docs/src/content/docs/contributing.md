@@ -47,6 +47,7 @@ Both pull requests and pushes to `main` select checks from changed files:
 | Root README, license, third-party notices | Python packaging validation through the Python gate |
 | Root `LICENSE` | Also IDE plugin validation, since the plugin packages it |
 | Shared detector/action/tests or either primary validation workflow | All components |
+| `.github/scripts/` (review script; its tests run in the Python gate) and other unlisted paths | All components |
 
 Commitlint always runs. PR comparisons use the merge base of the base and head revisions,
 including fork PRs; pushes compare the previous revision with the new revision across all
