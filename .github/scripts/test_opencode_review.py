@@ -101,9 +101,9 @@ class ReviewTest(unittest.TestCase):
 
     def test_malformed_previous_ids_are_ignored(self):
         previous = [{"id": [7], "status": "fixed"}, {"id": {}, "status": "fixed"}]
-        self.assertEqual(
-            ([], [], []), review.plan({"findings": [], "previous": previous}, {}, [], "a")
-        )
+        for value in (previous, True, 1):
+            answer = {"findings": [], "previous": value}
+            self.assertEqual(([], [], []), review.plan(answer, {}, [], "a"))
 
 
 if __name__ == "__main__":
