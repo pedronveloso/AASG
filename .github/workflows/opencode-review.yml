@@ -52,6 +52,8 @@ jobs:
         run: |
           # The read tool follows symlinks out of the checkout, past the external_directory rule.
           find . -type l -not -path './.git/*' -delete
+          # Denying read on env files does not stop grep from printing them.
+          find . -type f \( -name '*.env' -o -name '*.env.*' \) -not -path './.git/*' -delete
           python3 .github/scripts/opencode_review.py prepare
 
       # The model gets no GitHub token and no shell: config.json allows only read, grep and glob.
@@ -64,6 +66,7 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           MODEL: opencode/big-pickle
         run: &run_opencode |
+          status=0
           mkdir -p "$RUNNER_TEMP/opencode-home"
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/opencode-home" \
             OPENCODE_API_KEY="$OPENCODE_API_KEY" \
@@ -72,13 +75,14 @@ jobs:
             "$RUNNER_TEMP/opencode" run --standalone --auto --format json \
               --agent pr-review --model "$MODEL" \
               "$(cat .github/opencode/review-prompt.md)" \
-              < /dev/null > "$RUNNER_TEMP/events.jsonl"
+              < /dev/null > "$RUNNER_TEMP/events.jsonl" || status=$?
           if grep -qF -- "$OPENCODE_API_KEY" "$RUNNER_TEMP/events.jsonl"; then
             echo "::error::The output contains the API key, so nothing will be posted."
             rm "$RUNNER_TEMP/events.jsonl"
             exit 1
           fi
           python3 .github/scripts/opencode_review.py check "$RUNNER_TEMP/events.jsonl"
+          exit "$status"
 
       - name: Run OpenCode (fallback)
         if: steps.review_primary.outcome == 'failure'
