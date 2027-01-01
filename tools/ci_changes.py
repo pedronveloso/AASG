@@ -45,7 +45,7 @@ def select_components(paths: list[str]) -> dict[str, bool]:
         if (
             path in METADATA
             or Path(path).name in {"AGENTS.md", "CLAUDE.md"}
-            or path.startswith((".github/opencode/", ".github/scripts/", ".husky/"))
+            or path.startswith((".github/opencode/", ".husky/"))
         ):
             continue
         if path in SHARED or path.startswith(".github/actions/detect-changes/"):

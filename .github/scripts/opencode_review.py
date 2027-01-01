@@ -254,9 +254,10 @@ def plan(answer, lines_by_path, previous, head):
             where = f"`{path}`" + (f" line {line}" if type(line) is int else "")
             unplaced.append(f"{where}: {text}\n\n<!-- opencode-review:{mark} -->")
 
+    earlier = answer.get("previous")
     fixed_ids = {
         item.get("id")
-        for item in answer.get("previous") or []
+        for item in (earlier if isinstance(earlier, list) else [])
         if isinstance(item, dict) and type(item.get("id")) is int and item.get("status") == "fixed"
     }
     replies = [
