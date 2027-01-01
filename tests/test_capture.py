@@ -110,7 +110,7 @@ def test_dry_run_plans_capture_defaults(tmp_path: Path) -> None:
             "role": "android.app.role.BROWSER",
             "holders": ["com.example.app"],
         },
-        {"type": "setting", "namespace": "global", "key": "font_scale", "value": "1.0"},
+        {"type": "setting", "namespace": "global", "key": "font_scale", "value": "unpersisted-value"},
     ]
     path.write_text(yaml.safe_dump(data, sort_keys=False))
     config = load_config(path)
@@ -130,7 +130,7 @@ def test_dry_run_plans_capture_defaults(tmp_path: Path) -> None:
     ]
     assert "value" not in outcome.manifest["defaults"]["defaults"][1]
     assert "value" not in outcome.manifest["variants"][0]["default_events"][1]["default"]
-    assert "1.0" not in (outcome.run_root / "run.json").read_text()
+    assert "unpersisted-value" not in (outcome.run_root / "run.json").read_text()
 
 
 def test_default_initialization_warning_does_not_block_capture(
