@@ -44,6 +44,21 @@ class ReviewTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             review.final_text(json.dumps({"type": "error", "error": {"message": "no"}}))
 
+    def test_error_lines_keep_only_safe_fields(self):
+        error = {
+            "type": "provider.auth",
+            "status": 401,
+            "message": "Bad key sk-123\n::error::x",
+            "response": {"body": "private"},
+        }
+        events = [{"type": "text", "part": {"text": "private"}}, {"type": "error", "error": error}]
+        lines = review.error_lines("not json\n" + "\n".join(map(json.dumps, events)), "sk-123")
+        self.assertEqual(1, len(lines))
+        self.assertNotIn("\n", lines[0])
+        self.assertNotIn("sk-123", lines[0])
+        self.assertNotIn("private", lines[0])
+        self.assertIn('"status": "401"', lines[0])
+
     def test_only_threads_started_by_the_review_are_tracked(self):
         marked = "x\n\n<!-- opencode-review:0123456789ab -->"
         for login in review.BOTS:

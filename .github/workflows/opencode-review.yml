@@ -63,6 +63,7 @@ jobs:
           MODEL: opencode/big-pickle
         run: |
           mkdir -p "$RUNNER_TEMP/opencode-home"
+          status=0
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/opencode-home" \
             OPENCODE_API_KEY="$OPENCODE_API_KEY" \
             OPENCODE_DISABLE_PROJECT_CONFIG=1 \
@@ -70,11 +71,15 @@ jobs:
             "$RUNNER_TEMP/opencode" run --standalone --auto --format json \
               --agent pr-review --model "$MODEL" \
               "$(cat .github/opencode/review-prompt.md)" \
-              < /dev/null > "$RUNNER_TEMP/events.jsonl"
+              < /dev/null > "$RUNNER_TEMP/events.jsonl" || status=$?
           if grep -qF -- "$OPENCODE_API_KEY" "$RUNNER_TEMP/events.jsonl"; then
             echo "::error::The output contains the API key, so nothing will be posted."
             rm "$RUNNER_TEMP/events.jsonl"
             exit 1
+          fi
+          if [ "$status" -ne 0 ]; then
+            python3 .github/scripts/opencode_review.py errors "$RUNNER_TEMP/events.jsonl"
+            exit "$status"
           fi
 
       - name: Post line comments
