@@ -3,6 +3,7 @@
 
 prepare: writes the diff and the findings already posted into the checkout.
 post:    turns the model's JSON answer into line comments on the pull request.
+errors:  prints why OpenCode failed, for the job log.
 """
 
 import hashlib
@@ -23,6 +24,7 @@ MAX_COMMENTS = 25
 HEADING = "### OpenCode review"
 # GitHub rejects a review body over 65,536 characters.
 MAX_BODY = 65000
+CREDENTIAL = re.compile(r"(?i)\b(bearer\s+|(?:api[_-]?key|token|secret|password)=|sk-)[^\s\"'&]+")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
 
@@ -212,6 +214,35 @@ def final_text(events):
     return "".join(list(messages.values())[-1])
 
 
+def error_lines(events, secret):
+    """Only the type, status and message of each error. The rest of the events stays private."""
+    found = []
+    for line in events.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(event, dict) or event.get("type") != "error":
+            continue
+        error = event.get("error")
+        if not isinstance(error, dict):
+            error = {"message": error}
+        fields = {key: str(error[key]) for key in ("type", "status", "message") if key in error}
+        if secret:
+            fields = {key: value.replace(secret, "***") for key, value in fields.items()}
+        fields = {key: CREDENTIAL.sub(r"\1***", value) for key, value in fields.items()}
+        # JSON keeps each error on one line, so its text cannot start a workflow command.
+        found.append(json.dumps({key: value[:500] for key, value in fields.items()}))
+    return found
+
+
+def print_errors(events_path):
+    with open(events_path) as source:
+        found = error_lines(source.read(), os.environ.get("OPENCODE_API_KEY"))
+    for line in found or ["no error event in the output"]:
+        print(f"OpenCode error: {line}")
+
+
 def read_answer(events_path):
     with open(events_path) as source:
         return parse_answer(final_text(source.read()))
@@ -352,5 +383,7 @@ if __name__ == "__main__":
         prepare()
     elif len(sys.argv) == 3 and sys.argv[1] == "post":
         post(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == "errors":
+        print_errors(sys.argv[2])
     else:
-        sys.exit("usage: opencode_review.py prepare | post <events.jsonl>")
+        sys.exit("usage: opencode_review.py prepare | post <events.jsonl> | errors <events.jsonl>")
