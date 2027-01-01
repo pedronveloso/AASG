@@ -82,6 +82,10 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(2, len(previous))
         self.assertEqual([], review.plan(answer, {}, previous, "def")[1])
 
+    def test_a_missing_summary_does_not_claim_there_are_no_issues(self):
+        self.assertNotIn("No issues", review.review_body("", [{}], [], False))
+        self.assertIn("No issues found.", review.review_body("", [], [], True))
+
     def test_a_clean_review_counts_as_reviewed(self):
         body = review.review_body("No issues.", [], [], True)
         bot = {"user": {"login": "github-actions[bot]"}, "body": body}

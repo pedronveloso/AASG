@@ -278,7 +278,10 @@ def review_body(summary, comments, unplaced, first_run):
     """Empty when a re-run has nothing new, so that it posts nothing."""
     if not (comments or unplaced or first_run):
         return ""
-    parts = [HEADING, summary.strip() or "No issues found."]
+    fallback = "" if comments or unplaced else "No issues found."
+    parts = [HEADING]
+    if text := summary.strip() or fallback:
+        parts.append(text)
     if unplaced:
         parts.append("Not tied to a changed line:\n\n" + "\n\n".join(unplaced))
     return "\n\n".join(parts)
@@ -306,7 +309,7 @@ def post(events_path):
     comments, unplaced, replies = plan(answer, lines, previous, head)
 
     first_run = not reviewed_before(paged(f"/repos/{repo}/pulls/{number}/reviews"))
-    body = review_body(str(answer.get("summary", "")), comments, unplaced, first_run)
+    body = review_body(str(answer.get("summary") or ""), comments, unplaced, first_run)
     if body:
         review = {"commit_id": head, "event": "COMMENT", "body": body, "comments": comments}
         try:
@@ -320,7 +323,7 @@ def post(events_path):
             review = {
                 "commit_id": head,
                 "event": "COMMENT",
-                "body": review_body(str(answer.get("summary", "")), [], text + unplaced, True),
+                "body": review_body(str(answer.get("summary") or ""), [], text + unplaced, True),
             }
             request(f"/repos/{repo}/pulls/{number}/reviews", review)
     for comment_id, text in replies:
