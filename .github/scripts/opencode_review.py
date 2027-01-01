@@ -220,6 +220,8 @@ def plan(answer, lines_by_path, previous, head):
     """Decides what to post: new line comments, findings without a line, and "fixed" replies."""
     seen = {item["fingerprint"] for item in previous}
     comments, unplaced = [], []
+    # Lines already taken by each fingerprint in this answer.
+    lines_seen = {}
     for finding in answer["findings"]:
         try:
             path = str(finding["path"]).removeprefix("./")
@@ -227,14 +229,21 @@ def plan(answer, lines_by_path, previous, head):
             body = str(finding["body"]).strip()
         except (KeyError, TypeError):
             continue
+        line = finding.get("line")
         mark = fingerprint(path, title)
-        if not title or mark in seen:
+        taken = lines_seen.setdefault(mark, [])
+        if not title or line in taken:
+            continue
+        taken.append(line)
+        # The same title on another line is a separate finding, so number the repeats.
+        if len(taken) > 1:
+            mark = fingerprint(path, f"{title} {len(taken)}")
+        if mark in seen:
             continue
         seen.add(mark)
         severity = str(finding.get("severity", "")).strip().lower()
         label = f"**{severity.capitalize()}:** " if severity in ("high", "medium", "low") else ""
         text = f"{label}{title}\n\n{body}"
-        line = finding.get("line")
         if (
             type(line) is int
             and line in lines_by_path.get(path, ())
@@ -276,7 +285,11 @@ def review_body(summary, comments, unplaced, first_run):
     """Empty when a re-run has nothing new, so that it posts nothing."""
     if not (comments or unplaced or first_run):
         return ""
-    parts = [HEADING, summary.strip() or "No issues found."]
+    parts = [HEADING]
+    if summary.strip():
+        parts.append(summary.strip())
+    elif not (comments or unplaced):
+        parts.append("No issues found.")
     if unplaced:
         parts.append("Not tied to a changed line:\n\n" + "\n\n".join(unplaced))
     return "\n\n".join(parts)
@@ -304,7 +317,7 @@ def post(events_path):
     comments, unplaced, replies = plan(answer, lines, previous, head)
 
     first_run = not reviewed_before(paged(f"/repos/{repo}/pulls/{number}/reviews"))
-    body = review_body(str(answer.get("summary", "")), comments, unplaced, first_run)
+    body = review_body(str(answer.get("summary") or ""), comments, unplaced, first_run)
     if body:
         review = {"commit_id": head, "event": "COMMENT", "body": body, "comments": comments}
         try:
@@ -318,7 +331,7 @@ def post(events_path):
             review = {
                 "commit_id": head,
                 "event": "COMMENT",
-                "body": review_body(str(answer.get("summary", "")), [], text + unplaced, True),
+                "body": review_body(str(answer.get("summary") or ""), [], text + unplaced, True),
             }
             request(f"/repos/{repo}/pulls/{number}/reviews", review)
     for comment_id, text in replies:

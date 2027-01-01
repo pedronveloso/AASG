@@ -54,6 +54,17 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(1, len(unplaced))
         self.assertEqual([], replies)
 
+    def test_same_title_on_two_lines_is_two_findings(self):
+        answer = {"findings": [finding(line=2), finding(line=3), finding(line=3)]}
+        comments, _, _ = review.plan(answer, {"A.kt": {2, 3}}, [], "abc")
+        self.assertEqual([2, 3], [c["line"] for c in comments])
+        previous = [item for c in comments for item in review.parse_threads([thread(c["body"])])]
+        self.assertEqual([], review.plan(answer, {"A.kt": {2, 3}}, previous, "def")[0])
+
+    def test_missing_summary_never_contradicts_findings(self):
+        self.assertNotIn("No issues", review.review_body("", [{}], [], True))
+        self.assertIn("No issues", review.review_body("", [], [], True))
+
     def test_rerun_does_not_repost_even_resolved_findings(self):
         first, _, _ = review.plan({"findings": [finding()]}, {"A.kt": {2}}, [], "abc")
         previous = review.parse_threads([thread(first[0]["body"], resolved=True)])
