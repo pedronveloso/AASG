@@ -40,8 +40,9 @@ ALL = {"python", "testkit", "plugin", "documentation"}
         (["tools/ci_changes.py", "tests/test_ci_changes.py"], ALL),
         (["unclassified/new-file.txt"], ALL),
         ([".github/workflows/publish-testkit.yml"], ALL),
-        (["AGENTS.md", "android-studio-plugin/AGENTS.md", ".opencode/agent/pr-review.md"], set()),
+        (["AGENTS.md", "android-studio-plugin/AGENTS.md", ".github/opencode/config.json"], set()),
         ([".github/FUNDING.yml", "package-lock.json", ".husky/commit-msg"], set()),
+        ([".github/scripts/opencode_review.py"], set()),
         ([], set()),
     ],
 )
