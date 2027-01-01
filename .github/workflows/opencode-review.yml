@@ -7,7 +7,6 @@ on:
 permissions:
   contents: read
   pull-requests: write
-  issues: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -15,65 +14,70 @@ concurrency:
 
 jobs:
   review:
+    # Skip drafts and bot PRs. Forks receive no Actions secrets and a read-only token.
     if: >-
       github.event.pull_request.draft == false &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.type != 'Bot'
+      github.event.pull_request.user.type != 'Bot' &&
+      github.actor != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      # The release binary and its checksum. Update both together.
+      OPENCODE_VERSION: 2.7.0
+      OPENCODE_SHA256: da3079ad0a80fa2c4c751ac5a14e1d6f7877f2529cbc417a039fe563e7171c60
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: true
+          ref: ${{ github.event.pull_request.head.sha }}
+          # Leaves no token in .git/config for the model to read.
+          persist-credentials: false
 
-      # Upstream removed its GitHub Action (anomalyco/opencode#59032), and the last release of it
-      # installs whatever CLI is newest, which no longer has `github run`. Pin the CLI instead.
+      - name: Test the review script
+        run: python3 -m unittest discover -s .github/scripts -p 'test_opencode_review.py'
+
       - name: Install OpenCode
-        run: npm install --global opencode-ai@1.19.5
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/opencode.tar.gz" \
+            "https://github.com/anomalyco/opencode/releases/download/v$OPENCODE_VERSION/opencode-linux-x64.tar.gz"
+          echo "$OPENCODE_SHA256  $RUNNER_TEMP/opencode.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/opencode.tar.gz" -C "$RUNNER_TEMP" opencode
 
-      - name: Run OpenCode review
-        run: opencode github run
+      - name: Collect the diff and earlier findings
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # The read tool follows symlinks out of the checkout, past the external_directory rule.
+          find . -type l -not -path './.git/*' -delete
+          python3 .github/scripts/opencode_review.py prepare
+
+      # The model gets no GitHub token and no shell: config.json allows only read, grep and glob.
+      # Project config is ignored, so .opencode/ cannot add permissions, MCP servers or plugins.
+      - name: Run OpenCode
+        timeout-minutes: 12
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MODEL: opencode/big-pickle
-          AGENT: pr-review
-          USE_GITHUB_TOKEN: "true"
-          PROMPT: |
-            Review this pull request following the repository guidelines in AGENTS.md.
-            - Check for correctness and potential bugs, and flag anything that breaks an
-              invariant the repository depends on
-            - Treat configuration schemas, semantic metadata, run manifests, CLI behavior, and the
-              Android testkit ABI as versioned public interfaces; flag changes to them that are not
-              documented in README.md and the docs site
-            - Verify version-bump discipline: changes to shipped AASG or testkit code, or to
-              dependencies used by shipped artifacts, must bump the shared version and keep
-              pyproject.toml, src/aasg/__init__.py, uv.lock, and the testkit release version in
-              sync, while documentation, tests, CI, and build tooling changes must not
-            - For YAML contract changes, require a schema-version bump together with the model,
-              starter configuration, documentation, migration guidance, validation and compatibility
-              tests, and maintained pilot configurations
-            - Verify external commands run as argument arrays with no shell, project paths resolve
-              from aasg.yaml and reject traversal outside declared roots, configuration stays
-              strict, versioned, and free of executable shell snippets, and device serials and
-              likely credentials are redacted from persisted logs
-            - Verify existing stable artifacts are preserved until a full replacement variant has
-              been captured, validated, and rendered, and that capture failures keep successful
-              outputs plus a useful run manifest and log
-            - Verify remote frame assets are not silently refreshed, record URLs, hashes, and license
-              provenance, and never imply that third-party frame assets inherit AASG's Apache-2.0
-              license
-            - Note missing or insufficient tests, whether regression tests were added for fixed
-              bugs, and whether tests mirror behavior at module and CLI boundaries; media tests
-              should assert dimensions, duration, pixel alpha, and stream format rather than encoded
-              file bytes
-            - For Android testkit changes, check Kotlin explicit API mode and whether a checked-in
-              ABI baseline update is intentional rather than a way to make a failing check pass
-            - Check that new FFmpeg operations include dry-run output and media-property tests
-            - Do not run builds or the test suite. CI already runs ruff format, ruff check, mypy,
-              pytest, uv build, the Gradle testkit checks, and the docs build, so a local
-              invocation would only duplicate it. Assess lint, typing, and formatting compliance by
-              reading the changes
-            - No need to suggest the fix, pointing out what needs attention suffices
-            Post the resulting review on the pull request.
+        run: |
+          mkdir -p "$RUNNER_TEMP/opencode-home"
+          env -i PATH="$PATH" HOME="$RUNNER_TEMP/opencode-home" \
+            OPENCODE_API_KEY="$OPENCODE_API_KEY" \
+            OPENCODE_DISABLE_PROJECT_CONFIG=1 \
+            OPENCODE_CONFIG_CONTENT="$(cat .github/opencode/config.json)" \
+            "$RUNNER_TEMP/opencode" run --standalone --auto --format json \
+              --agent pr-review --model "$MODEL" \
+              "$(cat .github/opencode/review-prompt.md)" \
+              < /dev/null > "$RUNNER_TEMP/events.jsonl"
+          if grep -qF -- "$OPENCODE_API_KEY" "$RUNNER_TEMP/events.jsonl"; then
+            echo "::error::The output contains the API key, so nothing will be posted."
+            rm "$RUNNER_TEMP/events.jsonl"
+            exit 1
+          fi
+
+      - name: Post line comments
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/opencode_review.py post "$RUNNER_TEMP/events.jsonl"
