@@ -14,10 +14,12 @@ concurrency:
 
 jobs:
   review:
+    # Skip drafts and bot PRs. Forks receive no Actions secrets and a read-only token.
     if: >-
       github.event.pull_request.draft == false &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.type != 'Bot'
+      github.event.pull_request.user.type != 'Bot' &&
+      github.actor != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -74,7 +76,6 @@ jobs:
             rm "$RUNNER_TEMP/events.jsonl"
             exit 1
           fi
-          python3 .github/scripts/opencode_review.py check "$RUNNER_TEMP/events.jsonl"
 
       - name: Post line comments
         env:

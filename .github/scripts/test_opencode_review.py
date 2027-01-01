@@ -1,5 +1,11 @@
+import io
 import json
+import os
+import tempfile
 import unittest
+import urllib.error
+from pathlib import Path
+from unittest import mock
 
 import opencode_review as review
 
@@ -62,6 +68,11 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(([], []), (comments, unplaced))
         self.assertEqual("", review.review_body("Nothing new.", comments, unplaced, False))
 
+    def test_one_answer_keeps_the_same_title_on_two_lines(self):
+        answer = {"findings": [finding(), finding(), finding(line=3)]}
+        comments, _, _ = review.plan(answer, {"A.kt": {2, 3}}, [], "abc")
+        self.assertEqual([2, 3], [c["line"] for c in comments])
+
     def test_findings_in_a_summary_are_not_posted_again(self):
         answer = {"findings": [finding(line=99), finding(line=98, title="Second")]}
         _, unplaced, _ = review.plan(answer, {}, [], "abc")
@@ -70,6 +81,10 @@ class ReviewTest(unittest.TestCase):
         previous = review.parse_summaries([posted])
         self.assertEqual(2, len(previous))
         self.assertEqual([], review.plan(answer, {}, previous, "def")[1])
+
+    def test_a_missing_summary_does_not_claim_there_are_no_issues(self):
+        self.assertNotIn("No issues", review.review_body("", [{}], [], False))
+        self.assertIn("No issues found.", review.review_body("", [], [], True))
 
     def test_a_clean_review_counts_as_reviewed(self):
         body = review.review_body("No issues.", [], [], True)
@@ -99,11 +114,65 @@ class ReviewTest(unittest.TestCase):
         self.assertLessEqual(len(body), 65536)
         self.assertTrue(body.startswith(review.HEADING))
 
-    def test_malformed_previous_ids_are_ignored(self):
-        previous = [{"id": [7], "status": "fixed"}, {"id": {}, "status": "fixed"}]
-        for value in (previous, True, 1):
+    def test_a_malformed_previous_value_is_ignored(self):
+        for value in ([{"id": [7], "status": "fixed"}], True, 1):
             answer = {"findings": [], "previous": value}
             self.assertEqual(([], [], []), review.plan(answer, {}, [], "a"))
+
+
+class CommandTest(unittest.TestCase):
+    """prepare and post against a fake GitHub API."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        previous_directory = os.getcwd()
+        os.chdir(directory.name)
+        self.addCleanup(os.chdir, previous_directory)
+        self.posted = []
+        self.reject_line_comments = False
+        environment = {"GITHUB_REPOSITORY": "o/r", "PR_NUMBER": "1", "HEAD_SHA": "abcdef012"}
+        for patcher in (
+            mock.patch.dict(os.environ, environment),
+            mock.patch.object(review, "request", self.request),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def request(self, path, payload=None):
+        if path == "/graphql":
+            page = {"pageInfo": {"hasNextPage": False}, "nodes": []}
+            return {"data": {"repository": {"pullRequest": {"reviewThreads": page}}}}
+        if payload is None:
+            if "/files?" in path:
+                return [{"filename": "A.kt", "status": "modified", "patch": PATCH}]
+            return []
+        if self.reject_line_comments and payload.get("comments"):
+            raise urllib.error.HTTPError(path, 422, "Unprocessable", {}, io.BytesIO(b"bad line"))
+        self.posted.append(payload)
+        return {}
+
+    def events(self):
+        answer = json.dumps({"summary": "One.", "findings": [finding()]})
+        event = {"type": "text", "part": {"messageID": "1", "text": answer}}
+        Path("events.jsonl").write_text(json.dumps(event))
+        return "events.jsonl"
+
+    def test_prepare_writes_the_diff_and_previous_findings(self):
+        review.prepare()
+        self.assertIn("L2   | +c", Path(review.WORK, "diff.txt").read_text())
+        self.assertEqual([], json.loads(Path(review.WORK, "previous.json").read_text()))
+
+    def test_post_sends_line_comments(self):
+        review.post(self.events())
+        self.assertEqual([2], [c["line"] for c in self.posted[0]["comments"]])
+
+    def test_post_keeps_findings_as_text_when_lines_are_rejected(self):
+        self.reject_line_comments = True
+        with mock.patch("sys.stderr", io.StringIO()):
+            review.post(self.events())
+        self.assertNotIn("comments", self.posted[0])
+        self.assertIn("Leaks the token", self.posted[0]["body"])
 
 
 if __name__ == "__main__":

@@ -2,7 +2,6 @@
 """GitHub side of the OpenCode review. The model never sees the GitHub token.
 
 prepare: writes the diff and the findings already posted into the checkout.
-check:   fails unless the model answered, so that the workflow can try another model.
 post:    turns the model's JSON answer into line comments on the pull request.
 """
 
@@ -221,7 +220,7 @@ def read_answer(events_path):
 def plan(answer, lines_by_path, previous, head):
     """Decides what to post: new line comments, findings without a line, and "fixed" replies."""
     seen = {item["fingerprint"] for item in previous}
-    comments, unplaced = [], []
+    comments, unplaced, in_answer = [], [], set()
     for finding in answer["findings"]:
         try:
             path = str(finding["path"]).removeprefix("./")
@@ -230,9 +229,12 @@ def plan(answer, lines_by_path, previous, head):
         except (KeyError, TypeError):
             continue
         mark = fingerprint(path, title)
-        if not title or mark in seen:
+        # Across runs the line is ignored, because pushes move it. Within one answer, the same
+        # title on two lines is two findings.
+        place = (mark, str(finding.get("line")))
+        if not title or mark in seen or place in in_answer:
             continue
-        seen.add(mark)
+        in_answer.add(place)
         severity = str(finding.get("severity", "")).strip().lower()
         label = f"**{severity.capitalize()}:** " if severity in ("high", "medium", "low") else ""
         text = f"{label}{title}\n\n{body}"
@@ -263,8 +265,8 @@ def plan(answer, lines_by_path, previous, head):
     replies = [
         (
             item["id"],
-            f"This looks fixed as of {head[:7]}. "
-            f"Resolve the thread if you agree.\n\n{FIXED_MARKER}",
+            f"This looks fixed as of {head[:7]}. Resolve the thread if you agree."
+            f"\n\n{FIXED_MARKER}",
         )
         for item in previous
         if item["id"] is not None
@@ -279,7 +281,10 @@ def review_body(summary, comments, unplaced, first_run):
     """Empty when a re-run has nothing new, so that it posts nothing."""
     if not (comments or unplaced or first_run):
         return ""
-    parts = [HEADING, summary.strip() or "No issues found."]
+    fallback = "" if comments or unplaced else "No issues found."
+    parts = [HEADING]
+    if text := summary.strip() or fallback:
+        parts.append(text)
     if unplaced:
         parts.append("Not tied to a changed line:\n\n" + "\n\n".join(unplaced))
     body = "\n\n".join(parts)
@@ -310,7 +315,7 @@ def post(events_path):
     comments, unplaced, replies = plan(answer, lines, previous, head)
 
     first_run = not reviewed_before(paged(f"/repos/{repo}/pulls/{number}/reviews"))
-    body = review_body(str(answer.get("summary", "")), comments, unplaced, first_run)
+    body = review_body(str(answer.get("summary") or ""), comments, unplaced, first_run)
     if body:
         review = {"commit_id": head, "event": "COMMENT", "body": body, "comments": comments}
         try:
@@ -324,7 +329,7 @@ def post(events_path):
             review = {
                 "commit_id": head,
                 "event": "COMMENT",
-                "body": review_body(str(answer.get("summary", "")), [], text + unplaced, True),
+                "body": review_body(str(answer.get("summary") or ""), [], text + unplaced, True),
             }
             request(f"/repos/{repo}/pulls/{number}/reviews", review)
     for comment_id, text in replies:
@@ -338,9 +343,7 @@ def post(events_path):
 if __name__ == "__main__":
     if sys.argv[1:] == ["prepare"]:
         prepare()
-    elif len(sys.argv) == 3 and sys.argv[1] == "check":
-        read_answer(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "post":
         post(sys.argv[2])
     else:
-        sys.exit("usage: opencode_review.py prepare | check <events.jsonl> | post <events.jsonl>")
+        sys.exit("usage: opencode_review.py prepare | post <events.jsonl>")
