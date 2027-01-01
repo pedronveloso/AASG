@@ -47,13 +47,14 @@ Both pull requests and pushes to `main` select checks from changed files:
 | Root README, license, third-party notices | Python packaging validation through the Python gate |
 | Root `LICENSE` | Also IDE plugin validation, since the plugin packages it |
 | Shared detector/action/tests or either primary validation workflow | All components |
+| `.github/scripts/` (review script; its tests run in the Python gate) and other unlisted paths | All components |
 
 Commitlint always runs. PR comparisons use the merge base of the base and head revisions,
 including fork PRs; pushes compare the previous revision with the new revision across all
 pushed commits. Deleted paths and both sides of renames participate in selection. Unknown
 paths or unavailable history run all checks rather than silently skipping validation.
 
-Repository guidance (`AGENTS.md`, `CLAUDE.md`), the automated review workflow with its `.github/opencode/` and `.github/scripts/` files,
+Repository guidance (`AGENTS.md`, `CLAUDE.md`), the automated review workflow, `.github/opencode/`,
 `.husky/`, root commitlint/npm configuration, `.gitignore`, funding, and Dependabot configuration
 do not trigger component checks. Plugin-only changes still run focused Python schema tests
 but skip the full Python matrix and testkit. Manual plugin runs always validate the plugin.

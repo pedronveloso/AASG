@@ -21,6 +21,8 @@ FIXED_MARKER = "<!-- opencode-review:fixed -->"
 BOTS = ("github-actions", "github-actions[bot]")
 MAX_COMMENTS = 25
 HEADING = "### OpenCode review"
+# GitHub rejects a review body over 65,536 characters.
+MAX_BODY = 65000
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
 
@@ -254,10 +256,11 @@ def plan(answer, lines_by_path, previous, head):
             where = f"`{path}`" + (f" line {line}" if type(line) is int else "")
             unplaced.append(f"{where}: {text}\n\n<!-- opencode-review:{mark} -->")
 
+    earlier = answer.get("previous")
     fixed_ids = {
         item.get("id")
-        for item in answer.get("previous") or []
-        if isinstance(item, dict) and item.get("status") == "fixed"
+        for item in (earlier if isinstance(earlier, list) else [])
+        if isinstance(item, dict) and type(item.get("id")) is int and item.get("status") == "fixed"
     }
     replies = [
         (
@@ -282,9 +285,19 @@ def review_body(summary, comments, unplaced, first_run):
     parts = [HEADING]
     if text := summary.strip() or fallback:
         parts.append(text)
+    body = "\n\n".join(parts)[:MAX_BODY]
     if unplaced:
-        parts.append("Not tied to a changed line:\n\n" + "\n\n".join(unplaced))
-    return "\n\n".join(parts)
+        body += "\n\nNot tied to a changed line:"
+        left_out = 0
+        # Only whole findings, so that every marker in the body is intact.
+        for item in unplaced:
+            if len(body) + len(item) + 2 > MAX_BODY:
+                left_out += 1
+            else:
+                body += "\n\n" + item
+        if left_out:
+            body += f"\n\nFindings left out for length: {left_out}."
+    return body
 
 
 def prepare():

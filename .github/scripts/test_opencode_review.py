@@ -109,6 +109,26 @@ class ReviewTest(unittest.TestCase):
         told = review.parse_threads([thread(marked, replies=[earlier])])
         self.assertEqual([], review.plan(answer, {}, told, "abc")[2])
 
+    def test_a_long_review_body_fits_the_github_limit(self):
+        body = review.review_body("x" * 70000, [], [], True)
+        self.assertLessEqual(len(body), 65536)
+        self.assertTrue(body.startswith(review.HEADING))
+
+    def test_a_long_review_body_keeps_only_whole_findings(self):
+        answer = {"findings": [finding(line=n, title=f"Finding {n}") for n in range(3)]}
+        _, unplaced, _ = review.plan(answer, {}, [], "abc")
+        unplaced[1] = "x" * 70000 + unplaced[1]
+        body = review.review_body("", [], unplaced, True)
+        self.assertLessEqual(len(body), 65536)
+        self.assertEqual(2, len(review.MARKER.findall(body)))
+        self.assertIn("Finding 2", body)
+        self.assertIn("Findings left out for length: 1.", body)
+
+    def test_a_malformed_previous_value_is_ignored(self):
+        for value in ([{"id": [7], "status": "fixed"}], True, 1):
+            answer = {"findings": [], "previous": value}
+            self.assertEqual(([], [], []), review.plan(answer, {}, [], "a"))
+
 
 class CommandTest(unittest.TestCase):
     """prepare and post against a fake GitHub API."""
