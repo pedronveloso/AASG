@@ -94,6 +94,17 @@ class ReviewTest(unittest.TestCase):
         told = review.parse_threads([thread(marked, replies=[earlier])])
         self.assertEqual([], review.plan(answer, {}, told, "abc")[2])
 
+    def test_a_long_review_body_fits_the_github_limit(self):
+        body = review.review_body("x" * 70000, [], [], True)
+        self.assertLessEqual(len(body), 65536)
+        self.assertTrue(body.startswith(review.HEADING))
+
+    def test_malformed_previous_ids_are_ignored(self):
+        previous = [{"id": [7], "status": "fixed"}, {"id": {}, "status": "fixed"}]
+        self.assertEqual(
+            ([], [], []), review.plan({"findings": [], "previous": previous}, {}, [], "a")
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -22,6 +22,8 @@ FIXED_MARKER = "<!-- opencode-review:fixed -->"
 BOTS = ("github-actions", "github-actions[bot]")
 MAX_COMMENTS = 25
 HEADING = "### OpenCode review"
+# GitHub rejects a review body over 65,536 characters.
+MAX_BODY = 65000
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
 
@@ -255,7 +257,7 @@ def plan(answer, lines_by_path, previous, head):
     fixed_ids = {
         item.get("id")
         for item in answer.get("previous") or []
-        if isinstance(item, dict) and item.get("status") == "fixed"
+        if isinstance(item, dict) and type(item.get("id")) is int and item.get("status") == "fixed"
     }
     replies = [
         (
@@ -279,7 +281,10 @@ def review_body(summary, comments, unplaced, first_run):
     parts = [HEADING, summary.strip() or "No issues found."]
     if unplaced:
         parts.append("Not tied to a changed line:\n\n" + "\n\n".join(unplaced))
-    return "\n\n".join(parts)
+    body = "\n\n".join(parts)
+    if len(body) > MAX_BODY:
+        body = body[:MAX_BODY] + "\n\n(Truncated: too long for one review.)"
+    return body
 
 
 def prepare():
