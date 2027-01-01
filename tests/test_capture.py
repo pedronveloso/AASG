@@ -110,7 +110,12 @@ def test_dry_run_plans_capture_defaults(tmp_path: Path) -> None:
             "role": "android.app.role.BROWSER",
             "holders": ["com.example.app"],
         },
-        {"type": "setting", "namespace": "global", "key": "font_scale", "value": "unpersisted-value"},
+        {
+            "type": "setting",
+            "namespace": "global",
+            "key": "font_scale",
+            "value": "unpersisted-value",
+        },
     ]
     path.write_text(yaml.safe_dump(data, sort_keys=False))
     config = load_config(path)
