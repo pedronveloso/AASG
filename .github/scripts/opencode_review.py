@@ -2,7 +2,6 @@
 """GitHub side of the OpenCode review. The model never sees the GitHub token.
 
 prepare: writes the diff and the findings already posted into the checkout.
-check:   fails unless the model answered, so that the workflow can try another model.
 post:    turns the model's JSON answer into line comments on the pull request.
 """
 
@@ -219,7 +218,7 @@ def read_answer(events_path):
 def plan(answer, lines_by_path, previous, head):
     """Decides what to post: new line comments, findings without a line, and "fixed" replies."""
     seen = {item["fingerprint"] for item in previous}
-    comments, unplaced = [], []
+    comments, unplaced, in_answer = [], [], set()
     for finding in answer["findings"]:
         try:
             path = str(finding["path"]).removeprefix("./")
@@ -228,9 +227,12 @@ def plan(answer, lines_by_path, previous, head):
         except (KeyError, TypeError):
             continue
         mark = fingerprint(path, title)
-        if not title or mark in seen:
+        # Across runs the line is ignored, because pushes move it. Within one answer, the same
+        # title on two lines is two findings.
+        place = (mark, str(finding.get("line")))
+        if not title or mark in seen or place in in_answer:
             continue
-        seen.add(mark)
+        in_answer.add(place)
         severity = str(finding.get("severity", "")).strip().lower()
         label = f"**{severity.capitalize()}:** " if severity in ("high", "medium", "low") else ""
         text = f"{label}{title}\n\n{body}"
@@ -332,9 +334,7 @@ def post(events_path):
 if __name__ == "__main__":
     if sys.argv[1:] == ["prepare"]:
         prepare()
-    elif len(sys.argv) == 3 and sys.argv[1] == "check":
-        read_answer(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "post":
         post(sys.argv[2])
     else:
-        sys.exit("usage: opencode_review.py prepare | check <events.jsonl> | post <events.jsonl>")
+        sys.exit("usage: opencode_review.py prepare | post <events.jsonl>")
