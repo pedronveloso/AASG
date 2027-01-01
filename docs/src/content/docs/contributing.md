@@ -53,7 +53,8 @@ including fork PRs; pushes compare the previous revision with the new revision a
 pushed commits. Deleted paths and both sides of renames participate in selection. Unknown
 paths or unavailable history run all checks rather than silently skipping validation.
 
-Repository guidance (`AGENTS.md`, `CLAUDE.md`), `.opencode/`, the automated review workflow,
+Repository guidance (`AGENTS.md`, `CLAUDE.md`), the automated review workflow and its `.github/opencode/` and
+`.github/scripts/` files,
 `.husky/`, root commitlint/npm configuration, `.gitignore`, funding, and Dependabot configuration
 do not trigger component checks. Plugin-only changes still run focused Python schema tests
 but skip the full Python matrix and testkit. Manual plugin runs always validate the plugin.
