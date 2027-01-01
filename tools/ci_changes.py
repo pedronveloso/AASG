@@ -23,6 +23,8 @@ METADATA = {
     ".github/FUNDING.yml",
     ".github/dependabot.yml",
     ".github/workflows/opencode-review.yml",
+    ".github/scripts/opencode_review.py",
+    ".github/scripts/test_opencode_review.py",
     "package.json",
     "package-lock.json",
     "commitlint.config.mjs",
@@ -45,7 +47,7 @@ def select_components(paths: list[str]) -> dict[str, bool]:
         if (
             path in METADATA
             or Path(path).name in {"AGENTS.md", "CLAUDE.md"}
-            or path.startswith((".opencode/", ".husky/"))
+            or path.startswith((".github/opencode/", ".opencode/", ".husky/"))
         ):
             continue
         if path in SHARED or path.startswith(".github/actions/detect-changes/"):
