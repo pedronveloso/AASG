@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 from conftest import write_config
@@ -273,3 +274,86 @@ def test_quiet_commands_report_their_error_output() -> None:
 
     with pytest.raises(ProcessingError, match="no frames to encode"):
         MediaProcessor._execute(command, quiet=True)
+
+
+@pytest.mark.parametrize("corners", ["rounded", "square"])
+def test_feather_keeps_transparent_areas_transparent(tmp_path: Path, corners: str) -> None:
+    source = tmp_path / "source.png"
+    make_image(source)
+    output = tmp_path / "feathered.png"
+
+    process(
+        tmp_path,
+        source,
+        output,
+        {"type": "pad", "width": 300, "height": 200},
+        {"type": "feather", "pixels": 10, "corners": corners},
+    )
+
+    assert alpha(output, 40, 100) == 0
+    assert alpha(output, 150, 100) == 255
+
+
+def test_rounded_feather_wider_than_the_image_stays_visible(tmp_path: Path) -> None:
+    source = tmp_path / "source.png"
+    make_image(source, "300x120")
+    output = tmp_path / "feathered.png"
+
+    process(tmp_path, source, output, {"type": "feather", "pixels": 400})
+
+    assert alpha(output, 150, 60) > 240
+
+
+def test_gif_frame_rate_is_capped(tmp_path: Path) -> None:
+    source = tmp_path / "source.mp4"
+    make_video(source)
+    path = write_config(tmp_path)
+    config = load_config(path)
+
+    result = MediaProcessor().process(
+        source,
+        tmp_path / "fast.gif",
+        PipelineConfig(steps=[], frame_rate=120),
+        config=config,
+        config_path=path,
+        dry_run=True,
+    )
+
+    assert "fps=50," in result.commands[-1]
+
+
+@needs_libwebp
+def test_unchanging_video_is_still_an_animation(tmp_path: Path) -> None:
+    source = tmp_path / "source.mp4"
+    ffmpeg("-f", "lavfi", "-i", "color=red:s=120x80:r=10:d=2", "-pix_fmt", "yuv420p", str(source))
+    output = tmp_path / "still.webp"
+
+    process(tmp_path, source, output, {"type": "hold", "seconds": 1})
+
+    info = probe(output)
+    assert (info.kind, info.width, info.height) == ("video", 120, 80)
+    assert info.duration == pytest.approx(3.0, abs=0.15)
+    # webpmux rejects a malformed animation, and older FFmpeg cannot decode one at all.
+    frame = tmp_path / "frame.webp"
+    subprocess.run(["webpmux", "-get", "frame", "1", str(output), "-o", str(frame)], check=True)
+    assert (probe(frame).width, probe(frame).height) == (120, 80)
+
+
+@needs_libwebp
+def test_long_animation_passes_its_frames_in_a_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "source.mp4"
+    make_video(source)
+    commands: list[list[str]] = []
+    run = MediaProcessor._execute
+
+    def record(command: list[str], **options: Any) -> None:
+        commands.append(command)
+        run(command, **options)
+
+    monkeypatch.setattr(MediaProcessor, "_execute", staticmethod(record))
+
+    process(tmp_path, source, tmp_path / "loop.webp")
+
+    assert commands[-1] == ["img2webp", "webp-arguments.txt"]

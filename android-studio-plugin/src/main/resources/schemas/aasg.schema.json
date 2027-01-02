@@ -1012,6 +1012,12 @@
     },
     "ResizeStep": {
       "additionalProperties": false,
+      "if": {
+        "required": [
+          "fit"
+        ]
+      },
+      "minProperties": 2,
       "properties": {
         "fit": {
           "default": "contain",
@@ -1062,6 +1068,12 @@
       "required": [
         "type"
       ],
+      "then": {
+        "required": [
+          "width",
+          "height"
+        ]
+      },
       "title": "ResizeStep",
       "type": "object"
     },

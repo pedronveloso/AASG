@@ -161,6 +161,16 @@ class CaptureConfig(StrictModel):
 
 
 class ResizeStep(StrictModel):
+    # The editor cannot run the validator below, so the schema states the same rules.
+    model_config = ConfigDict(
+        json_schema_extra={
+            # The type and at least one dimension; fit alone fails its dependency.
+            "minProperties": 2,
+            "if": {"required": ["fit"]},
+            "then": {"required": ["width", "height"]},
+        }
+    )
+
     type: Literal["resize"]
     width: int | None = Field(default=None, gt=0)
     height: int | None = Field(default=None, gt=0)

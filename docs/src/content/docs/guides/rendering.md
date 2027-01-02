@@ -88,8 +88,8 @@ coordinates refer to the untouched source video. It requires a video artifact wi
 metadata and `show_taps: false` on the capture.
 
 A recording ends as soon as the screen stops changing, which can be before the last cue
-has finished. The overlay then holds the last frame until it has, by up to five seconds.
-A cue that would need longer is reported as an error.
+has finished. In that case the overlay holds the last frame until the cue finishes, for up
+to five seconds. A cue that would need longer is reported as an error.
 
 ## What the operations look like
 
@@ -163,7 +163,7 @@ Follow a crop with `feather` to lift an overlay out of its screen, with edges th
 into whatever page or slide it sits on. It works best when the screen behind the overlay
 is not dimmed.
 
-`feather` rounds its corners by default. Set `corners: square` for a mitred fade.
+`feather` rounds its corners by default. Set `corners: square` for mitered corners.
 
 ```yaml
 pipelines:
@@ -189,7 +189,7 @@ pipelines:
 <figure><img src="../../media/examples/dialog.webp" alt="Chat screen with a mute notifications dialog" loading="lazy" /><figcaption>The capture, with a dialog open.</figcaption></figure>
 <figure><img src="../../media/examples/dialog-crop.webp" alt="Dialog with a margin and hard edges" loading="lazy" /><figcaption>Dialog, cropped only.</figcaption></figure>
 <figure><img src="../../media/examples/dialog-highlight.webp" alt="Dialog with soft edges" loading="lazy" /><figcaption>Dialog, cropped and feathered.</figcaption></figure>
-<figure><img src="../../media/examples/dialog-highlight-square.webp" alt="Dialog with soft edges meeting in mitred corners" loading="lazy" /><figcaption>The same with <code>corners: square</code>.</figcaption></figure>
+<figure><img src="../../media/examples/dialog-highlight-square.webp" alt="Dialog with soft edges meeting in mitered corners" loading="lazy" /><figcaption>The same with <code>corners: square</code>.</figcaption></figure>
 </div>
 
 ### Edge fade
@@ -310,7 +310,7 @@ pipelines:
 
 ### Hold
 
-`hold` keeps the last frame on screen, which gives viewers a moment with the result.
+`hold` keeps the last frame on screen, which gives viewers time to take in the result.
 
 ```yaml
 pipelines:
@@ -358,10 +358,13 @@ captures:
 <figure><img src="../../media/examples/small-loop.gif" alt="Looping GIF of the chat recording" loading="lazy" /><figcaption>The same clip as a GIF, 228 KB.</figcaption></figure>
 </div>
 
-The stills on this page are WebP renditions too. WebP needs libwebp's `cwebp` for stills
-and `img2webp` for animations, and `quality` sets how hard they compress. It keeps
-transparency. A GIF is limited to 256 colors and is usually much larger, so lower
-`frame_rate` and the size for it. Both loop forever.
+The stills on this page are WebP renditions too. WebP needs libwebp: `cwebp` writes
+stills and `img2webp` writes animations. `quality` runs from 0 to 100, and lower values
+give smaller files.
+
+Animated WebP and GIF both loop forever, and WebP keeps transparency. A GIF is limited to
+256 colors and is usually much larger, so give it a lower `frame_rate` and a smaller size.
+It plays at 50 frames per second at most, even if `frame_rate` is higher.
 
 ## Process media outside a capture
 

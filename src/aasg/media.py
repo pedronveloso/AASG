@@ -43,6 +43,11 @@ from aasg.models import (
     TrimStep,
 )
 
+COMMAND_TIMEOUT_SECONDS = 300
+WEBP_SECONDS_PER_FRAME = 0.5
+# GIF delays are whole centiseconds, and browsers play anything under 2 as 10.
+GIF_MAX_FRAME_RATE = 50
+
 
 @dataclass
 class MediaInfo:
@@ -300,15 +305,27 @@ class MediaProcessor:
         if not dry_run:
             frames.mkdir()
             self._execute(extract)
-            animate = webp.animation_command(
-                [str(frame) for frame in sorted(frames.glob("*.png"))],
-                output,
-                frame_rate=pipeline.frame_rate,
-                quality=pipeline.quality,
-            )
-            # img2webp reports on stderr even when it succeeds.
-            self._execute(animate, quiet=True)
+            self._animate(frames, output, pipeline)
         return [shlex.join(extract), shlex.join(summary)]
+
+    def _animate(self, frames: Path, output: Path, pipeline: PipelineConfig) -> None:
+        # Long recordings pass the system's argument limit, so img2webp reads its arguments
+        # from a file. It splits that file on whitespace, hence the relative names.
+        names = [f"{frames.name}/{frame.name}" for frame in sorted(frames.glob("*.png"))]
+        command = webp.animation_command(
+            names, Path(output.name), frame_rate=pipeline.frame_rate, quality=pipeline.quality
+        )
+        arguments = output.parent / "webp-arguments.txt"
+        arguments.write_text("\n".join(command[1:]), encoding="utf-8")
+        self._execute(
+            [command[0], arguments.name],
+            # img2webp reports on stderr even when it succeeds.
+            quiet=True,
+            cwd=output.parent,
+            timeout=COMMAND_TIMEOUT_SECONDS + len(names) * WEBP_SECONDS_PER_FRAME,
+        )
+        # img2webp merges identical frames, so an unchanging screen comes out as a still.
+        webp.ensure_animated(output, milliseconds=round(len(names) * 1000 / pipeline.frame_rate))
 
     def _gif_command(self, source: Path, output: Path, frame_rate: int) -> list[str]:
         return [
@@ -320,7 +337,7 @@ class MediaProcessor:
             "-i",
             str(source),
             "-filter_complex",
-            f"[0:v]fps={frame_rate},split[frames][sample];"
+            f"[0:v]fps={min(frame_rate, GIF_MAX_FRAME_RATE)},split[frames][sample];"
             "[sample]palettegen=stats_mode=diff[palette];"
             "[frames][palette]paletteuse=dither=bayer:bayer_scale=5",
             "-an",
@@ -427,7 +444,7 @@ class MediaProcessor:
             return command, info, None
         if isinstance(step, FeatherStep):
             if step.corners == "rounded":
-                expression = self._rounded_alpha_expression(step.pixels)
+                expression = self._rounded_alpha_expression(step.pixels, info)
             else:
                 expression = self._alpha_expression(["top", "right", "bottom", "left"], step.pixels)
             command = self._alpha_mask(source, output, expression, info)
@@ -582,8 +599,10 @@ class MediaProcessor:
             "-i",
             f"color=white:s={info.width}x{info.height}",
             "-filter_complex",
-            f"[0:v]format=rgba[base];[1:v]format=gray,geq=lum='{expression}'[alpha];"
-            "[base][alpha]alphamerge",
+            # Multiply by the alpha already there, so transparent areas stay transparent.
+            "[0:v]format=rgba,split[base][source];[source]alphaextract[kept];"
+            f"[1:v]format=gray,geq=lum='{expression}'[mask];"
+            "[kept][mask]blend=all_mode=multiply[alpha];[base][alpha]alphamerge",
         ]
         return self._output_options(command, output, info)
 
@@ -797,12 +816,15 @@ class MediaProcessor:
         return f"255*max(0,{expression})"
 
     @staticmethod
-    def _rounded_alpha_expression(pixels: int) -> str:
+    def _rounded_alpha_expression(pixels: int, info: MediaInfo) -> str:
         # Distance into the fade band along each axis. Combining them radially rounds the
         # corners, where taking the smaller alpha of the two would leave a mitred seam.
-        horizontal = f"max(0,{pixels}-min(X,W-1-X))"
-        vertical = f"max(0,{pixels}-min(Y,H-1-Y))"
-        return f"255*max(0,1-hypot({horizontal},{vertical})/{pixels})"
+        # A band wider than half the media would leave even the center transparent.
+        across = max(1, min(pixels, (info.width - 1) // 2))
+        down = max(1, min(pixels, (info.height - 1) // 2))
+        horizontal = f"max(0,{across}-min(X,W-1-X))/{across}"
+        vertical = f"max(0,{down}-min(Y,H-1-Y))/{down}"
+        return f"255*max(0,1-hypot({horizontal},{vertical}))"
 
     @staticmethod
     def _output_options(command: list[str], output: Path, info: MediaInfo) -> list[str]:
@@ -821,9 +843,15 @@ class MediaProcessor:
         ]
 
     @staticmethod
-    def _execute(command: list[str], *, quiet: bool = False) -> None:
+    def _execute(
+        command: list[str],
+        *,
+        quiet: bool = False,
+        cwd: Path | None = None,
+        timeout: float = COMMAND_TIMEOUT_SECONDS,
+    ) -> None:
         try:
-            subprocess.run(command, check=True, timeout=300, capture_output=quiet)
+            subprocess.run(command, check=True, timeout=timeout, capture_output=quiet, cwd=cwd)
         except FileNotFoundError as error:
             raise PrerequisiteError(f"Executable not found: {command[0]}") from error
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
@@ -831,3 +859,5 @@ class MediaProcessor:
             captured = (error.stderr or b"").decode("utf-8", errors="replace").strip()
             detail = f": {captured[-2000:]}" if captured else ""
             raise ProcessingError(f"Media command failed: {shlex.join(command)}{detail}") from error
+        except OSError as error:
+            raise ProcessingError(f"Could not run {command[0]}: {error}") from error

@@ -75,6 +75,14 @@ Released versions are published to
 SDK Platform Tools, a Gradle wrapper, FFmpeg, and FFprobe; run `aasg doctor` after installation to
 check the local prerequisites and encoders needed by configured renditions.
 
+## Rendering
+
+Pipelines can crop, resize, redact, frame, and fade captures, and draw gestures over
+recordings. A rendition's `extension` picks the format, including `.webp` stills and `.gif`
+or animated `.webp` clips. See the
+[rendering guide](https://pedronveloso.github.io/AASG/guides/rendering/) for each operation
+with examples.
+
 ## Android Studio plugin
 
 The optional **AASG** plugin adds YAML completion, field documentation, structural

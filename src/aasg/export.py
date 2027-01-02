@@ -48,7 +48,9 @@ def export_hyperframes(
 ) -> ExportResult:
     """Write assets, batch rows, variable declarations, and media facts for HyperFrames."""
     artifact_root = project_path(config_path, config.project.artifact_root)
-    assets = _selected_assets(artifact_root, captures, locales, themes)
+    selected = _selected_assets(artifact_root, captures, locales, themes)
+    # A <video> element cannot play an animated image, which is what these two are.
+    assets = [asset for asset in selected if not _animated_image(asset)]
     variables = _variable_names(config, assets)
     copies: list[tuple[Path, Path]] = []
     media: list[dict[str, Any]] = []
@@ -89,6 +91,11 @@ def export_hyperframes(
 
     rows = _rows(media)
     warnings = _missing_variables(rows)
+    warnings.extend(
+        f"Left out {asset['path']}: HyperFrames cannot play it as video"
+        for asset in selected
+        if _animated_image(asset)
+    )
     documents = {
         f"{DATA_DIR}/rows.json": rows,
         f"{DATA_DIR}/variables.json": _declarations(media, rows),
@@ -164,6 +171,10 @@ def _variable_names(config: AasgConfig, assets: list[dict[str, Any]]) -> list[st
 def _identifier(value: str) -> str:
     cleaned = re.sub(r"[^A-Za-z0-9_-]", "_", value)
     return cleaned if re.match(r"[A-Za-z_]", cleaned) else f"_{cleaned}"
+
+
+def _animated_image(asset: dict[str, Any]) -> bool:
+    return asset["type"] == "video" and Path(asset["path"]).suffix.lower() in {".gif", ".webp"}
 
 
 def _rows(media: list[dict[str, Any]]) -> list[dict[str, str]]:

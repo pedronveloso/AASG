@@ -47,6 +47,18 @@ class AasgSchemaTest : LightJavaCodeInsightFixtureTestCase() {
         assertNull(service.getSchemaObject(file))
     }
 
+    fun testResizeDimensionRules() {
+        fun errors(step: String): Boolean {
+            val config = validConfig + "pipelines:\n  small:\n    steps:\n      - $step\n"
+            myFixture.configureByText("aasg.yaml", config)
+            return myFixture.doHighlighting().any { it.description != null }
+        }
+        assertFalse(errors("{type: resize, width: 540}"))
+        assertFalse(errors("{type: resize, width: 540, height: 540, fit: cover}"))
+        assertTrue(errors("{type: resize}"))
+        assertTrue(errors("{type: resize, width: 540, fit: cover}"))
+    }
+
     fun testValidConfigAndStructuralErrors() {
         myFixture.configureByText("aasg.yaml", validConfig)
         assertEmpty(myFixture.doHighlighting().filter { it.description != null })
