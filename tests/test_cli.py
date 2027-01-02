@@ -70,18 +70,18 @@ def test_config_validate(tmp_path: Path) -> None:
     result = runner.invoke(app, ["config", "validate", "--config", str(path)])
 
     assert result.exit_code == 0
-    assert "Valid schema 9" in result.output
+    assert "Valid schema 10" in result.output
 
 
 def test_init_creates_valid_starter_configuration(tmp_path: Path) -> None:
     path = tmp_path / "aasg.yaml"
 
     assert runner.invoke(app, ["init", str(path)]).exit_code == 0
-    assert load_config(path).schema_version == 9
+    assert load_config(path).schema_version == 10
     result = runner.invoke(app, ["config", "validate", "--config", str(path)])
 
     assert result.exit_code == 0
-    assert "Valid schema 9" in result.output
+    assert "Valid schema 10" in result.output
 
 
 def test_config_validate_reports_malformed_template_as_usage_error(tmp_path: Path) -> None:

@@ -12,11 +12,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from aasg import webp
+from aasg.config import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS
 from aasg.errors import PrerequisiteError, ProcessingError
 from aasg.frames import FrameAsset, resolve_frame
 from aasg.gestures import (
     execute_gesture_overlay,
     gesture_frames,
+    gesture_hold_seconds,
     gesture_overlay_command,
     validate_gesture_metadata,
 )
@@ -29,6 +32,7 @@ from aasg.models import (
     EdgeFadeStep,
     FeatherStep,
     GestureOverlayStep,
+    HoldStep,
     PadStep,
     PipelineConfig,
     RedactStep,
@@ -55,6 +59,12 @@ class ProcessingResult:
 
 
 def probe(path: Path, ffprobe: str = "ffprobe") -> MediaInfo:
+    if path.suffix.lower() == ".webp":
+        try:
+            width, height, length = webp.read_webp(path)
+        except (OSError, ValueError) as error:
+            raise ProcessingError(f"Unreadable media file: {path}") from error
+        return MediaInfo("video" if length else "image", width, height, length)
     try:
         result = subprocess.run(
             [
@@ -108,9 +118,7 @@ class MediaProcessor:
             raise ProcessingError(f"Input media does not exist: {source}")
         info = probe(source, self.ffprobe)
         output_suffix = destination.suffix.lower()
-        supported = (
-            {".png", ".jpg", ".jpeg"} if info.kind == "image" else {".mp4", ".mov", ".mkv", ".webm"}
-        )
+        supported = IMAGE_EXTENSIONS if info.kind == "image" else VIDEO_EXTENSIONS
         if output_suffix not in supported:
             raise ProcessingError(
                 f"Unsupported {info.kind} rendition extension: {output_suffix or destination.name}"
@@ -127,7 +135,7 @@ class MediaProcessor:
                 if info.kind == "video" and isinstance(step, (EdgeFadeStep, FeatherStep)):
                     raise ProcessingError(f"{step.type} supports images only")
                 if info.kind == "image" and isinstance(
-                    step, (TrimStep, TemporalFadeStep, GestureOverlayStep)
+                    step, (TrimStep, HoldStep, TemporalFadeStep, GestureOverlayStep)
                 ):
                     raise ProcessingError(f"{step.type} supports videos only")
                 suffix = ".png" if info.kind == "image" else ".mkv"
@@ -141,6 +149,7 @@ class MediaProcessor:
                         duration=info.duration,
                     )
                     assert info.duration is not None
+                    hold = gesture_hold_seconds(gesture_metadata, step, info.duration)
                     command = gesture_overlay_command(
                         self.ffmpeg,
                         current,
@@ -149,6 +158,7 @@ class MediaProcessor:
                         height=info.height,
                         duration=info.duration,
                         frame_rate=pipeline.frame_rate,
+                        hold=hold,
                     )
                     commands.append(shlex.join(command))
                     if not dry_run:
@@ -159,10 +169,11 @@ class MediaProcessor:
                                 step,
                                 width=info.width,
                                 height=info.height,
-                                duration=info.duration,
+                                duration=info.duration + hold,
                                 frame_rate=pipeline.frame_rate,
                             ),
                         )
+                    info = MediaInfo(info.kind, info.width, info.height, info.duration + hold)
                     current = output
                     continue
                 command, info, provenance = self._command_for_step(
@@ -174,6 +185,7 @@ class MediaProcessor:
                     config,
                     config_path,
                     variables or {},
+                    pipeline.frame_rate,
                 )
                 commands.append(shlex.join(command))
                 if provenance:
@@ -183,7 +195,16 @@ class MediaProcessor:
                 current = output
 
             final_temporary = temporary_root / f"final{output_suffix}"
-            if info.kind == "image":
+            if output_suffix == ".webp":
+                commands.extend(
+                    self._encode_webp(current, final_temporary, info, pipeline, dry_run=dry_run)
+                )
+            elif output_suffix == ".gif":
+                command = self._gif_command(current, final_temporary, pipeline.frame_rate)
+                commands.append(shlex.join(command))
+                if not dry_run:
+                    self._execute(command)
+            elif info.kind == "image":
                 if current.suffix.lower() == output_suffix:
                     if not pipeline.steps:
                         commands.append(
@@ -241,6 +262,73 @@ class MediaProcessor:
                 probe(destination, self.ffprobe)
         return ProcessingResult(commands, frame_provenance)
 
+    def _encode_webp(
+        self,
+        source: Path,
+        output: Path,
+        info: MediaInfo,
+        pipeline: PipelineConfig,
+        *,
+        dry_run: bool,
+    ) -> list[str]:
+        if info.kind == "image":
+            command = webp.still_command(source, output, quality=pipeline.quality)
+            if not dry_run:
+                self._execute(command)
+            return [shlex.join(command)]
+        frames = output.parent / "webp-frames"
+        extract = [
+            self.ffmpeg,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            str(source),
+            "-vf",
+            f"fps={pipeline.frame_rate}",
+            "-an",
+            str(frames / "%06d.png"),
+        ]
+        # The frame list can run to thousands of names, so logs show a placeholder for it.
+        summary = webp.animation_command(
+            [str(frames / "*.png")],
+            output,
+            frame_rate=pipeline.frame_rate,
+            quality=pipeline.quality,
+        )
+        if not dry_run:
+            frames.mkdir()
+            self._execute(extract)
+            self._execute(
+                webp.animation_command(
+                    [str(frame) for frame in sorted(frames.glob("*.png"))],
+                    output,
+                    frame_rate=pipeline.frame_rate,
+                    quality=pipeline.quality,
+                )
+            )
+        return [shlex.join(extract), shlex.join(summary)]
+
+    def _gif_command(self, source: Path, output: Path, frame_rate: int) -> list[str]:
+        return [
+            self.ffmpeg,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            str(source),
+            "-filter_complex",
+            f"[0:v]fps={frame_rate},split[frames][sample];"
+            "[sample]palettegen=stats_mode=diff[palette];"
+            "[frames][palette]paletteuse=dither=bayer:bayer_scale=5",
+            "-an",
+            "-loop",
+            "0",
+            str(output),
+        ]
+
     @staticmethod
     def _video_padding_color(pipeline: PipelineConfig, variables: dict[str, str]) -> str:
         for step in reversed(pipeline.steps):
@@ -276,10 +364,18 @@ class MediaProcessor:
         config: AasgConfig,
         config_path: Path,
         variables: dict[str, str],
+        frame_rate: int,
     ) -> tuple[list[str], MediaInfo, dict[str, Any] | None]:
         if isinstance(step, ResizeStep):
-            if step.fit == "stretch":
-                expression = f"scale={step.width}:{step.height}"
+            width = step.width
+            height = step.height
+            if width is None:
+                assert height is not None
+                width = max(1, round(info.width * height / info.height))
+            if height is None:
+                height = max(1, round(info.height * width / info.width))
+            if step.width is None or step.height is None or step.fit == "stretch":
+                expression = f"scale={width}:{height}"
             elif step.fit == "contain":
                 expression = (
                     f"scale={step.width}:{step.height}:force_original_aspect_ratio=decrease,"
@@ -294,7 +390,7 @@ class MediaProcessor:
                 )
             return (
                 self._filtered(source, output, expression, info),
-                MediaInfo(info.kind, step.width, step.height, info.duration),
+                MediaInfo(info.kind, width, height, info.duration),
                 None,
             )
         if isinstance(step, CropStep):
@@ -330,7 +426,10 @@ class MediaProcessor:
             command = self._alpha_mask(source, output, expression, info)
             return command, info, None
         if isinstance(step, FeatherStep):
-            expression = self._alpha_expression(["top", "right", "bottom", "left"], step.pixels)
+            if step.corners == "rounded":
+                expression = self._rounded_alpha_expression(step.pixels)
+            else:
+                expression = self._alpha_expression(["top", "right", "bottom", "left"], step.pixels)
             command = self._alpha_mask(source, output, expression, info)
             return command, info, None
         if isinstance(step, TrimStep):
@@ -344,6 +443,12 @@ class MediaProcessor:
                 MediaInfo(info.kind, info.width, info.height, step.duration_seconds),
                 None,
             )
+        if isinstance(step, HoldStep):
+            if info.duration is None:
+                raise ProcessingError("hold requires a video with a known duration")
+            held = MediaInfo(info.kind, info.width, info.height, info.duration + step.seconds)
+            expression = f"fps={frame_rate},tpad=stop_mode=clone:stop_duration={step.seconds}"
+            return self._filtered(source, output, expression, held), held, None
         if isinstance(step, TemporalFadeStep):
             filters: list[str] = []
             if step.in_seconds:
@@ -656,13 +761,18 @@ class MediaProcessor:
             assert step.x is not None and step.y is not None
             assert step.width is not None and step.height is not None
             original = Region(x=step.x, y=step.y, width=step.width, height=step.height)
-        x = original.x - step.padding
-        y = original.y - step.padding
-        width = original.width + 2 * step.padding
-        height = original.height + 2 * step.padding
-        if x < 0 or y < 0 or x + width > info.width or y + height > info.height:
-            raise ProcessingError("crop plus padding exceeds media bounds")
-        return Region(x=x, y=y, width=width, height=height)
+        right = original.x + original.width
+        bottom = original.y + original.height
+        if right > info.width or bottom > info.height:
+            raise ProcessingError("crop exceeds media bounds")
+        x = max(0, original.x - step.padding)
+        y = max(0, original.y - step.padding)
+        return Region(
+            x=x,
+            y=y,
+            width=min(info.width, right + step.padding) - x,
+            height=min(info.height, bottom + step.padding) - y,
+        )
 
     @staticmethod
     def _metadata_region(metadata: SemanticMetadata, name: str) -> Region:
@@ -685,6 +795,14 @@ class MediaProcessor:
         for term in terms[1:]:
             expression = f"min({expression},{term})"
         return f"255*max(0,{expression})"
+
+    @staticmethod
+    def _rounded_alpha_expression(pixels: int) -> str:
+        # Distance into the fade band along each axis. Combining them radially rounds the
+        # corners, where taking the smaller alpha of the two would leave a mitred seam.
+        horizontal = f"max(0,{pixels}-min(X,W-1-X))"
+        vertical = f"max(0,{pixels}-min(Y,H-1-Y))"
+        return f"255*max(0,1-hypot({horizontal},{vertical})/{pixels})"
 
     @staticmethod
     def _output_options(command: list[str], output: Path, info: MediaInfo) -> list[str]:

@@ -10,7 +10,13 @@ import pytest
 from pydantic import ValidationError
 
 from aasg.errors import PrerequisiteError, ProcessingError
-from aasg.gestures import execute_gesture_overlay, render_gesture_frame, validate_gesture_metadata
+from aasg.gestures import (
+    execute_gesture_overlay,
+    gesture_duration_ms,
+    gesture_hold_seconds,
+    render_gesture_frame,
+    validate_gesture_metadata,
+)
 from aasg.models import GestureOverlayStep, SemanticMetadata
 
 
@@ -126,7 +132,22 @@ def test_gesture_metadata_validates_dimensions_bounds_and_duration() -> None:
     with pytest.raises(ProcessingError, match="does not match"):
         validate_gesture_metadata(metadata, step, width=640, height=320, duration=3.0)
     with pytest.raises(ProcessingError, match="outside"):
-        validate_gesture_metadata(metadata, step, width=320, height=640, duration=2.0)
+        validate_gesture_metadata(
+            metadata,
+            GestureOverlayStep(type="gesture_overlay", timing_offset_ms=10_000),
+            width=320,
+            height=640,
+            duration=2.0,
+        )
+
+
+def test_gesture_hold_covers_only_the_part_past_the_end() -> None:
+    metadata = metadata_with_gestures()
+    step = GestureOverlayStep(type="gesture_overlay")
+    end_ms = max(event.at_ms + gesture_duration_ms(event) for event in metadata.gestures)
+
+    assert gesture_hold_seconds(metadata, step, end_ms / 1000) == 0
+    assert gesture_hold_seconds(metadata, step, (end_ms - 500) / 1000) == 0.5
 
 
 def test_semantic_metadata_rejects_unordered_events_and_drag_points() -> None:

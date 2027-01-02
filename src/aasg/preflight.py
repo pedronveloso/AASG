@@ -12,6 +12,7 @@ from aasg.config import SOURCE_KINDS, publication_extension
 from aasg.errors import AasgError, PrerequisiteError
 from aasg.frames import resolve_frame
 from aasg.models import AasgConfig, CaptureConfig, DeviceFrameStep
+from aasg.webp import CWEBP, IMG2WEBP
 
 
 def _captures(config: AasgConfig, capture_ids: Sequence[str] | None) -> list[CaptureConfig]:
@@ -32,14 +33,18 @@ def required_render_encoders(
                     rendition.extension or SOURCE_KINDS[artifact.type][1]
                 ).lower()
                 if artifact.type == "image":
-                    if pipeline.steps:
+                    if pipeline.steps or suffix == ".webp":
                         required.add("png")
                     if suffix in {".jpg", ".jpeg"}:
                         required.add("mjpeg")
                 elif artifact.type == "video":
                     if pipeline.steps:
                         required.add("ffv1")
-                    required.add("libvpx-vp9" if suffix == ".webm" else "libx264")
+                    required.add(
+                        {".webm": "libvpx-vp9", ".gif": "gif", ".webp": "png"}.get(
+                            suffix, "libx264"
+                        )
+                    )
     return required
 
 
@@ -81,6 +86,32 @@ def ffmpeg_encoder_check(
     }
 
 
+def required_webp_tools(config: AasgConfig, capture_ids: Sequence[str] | None = None) -> set[str]:
+    """Return the libwebp tools that the configured WebP renditions run."""
+    return {
+        CWEBP if artifact.type == "image" else IMG2WEBP
+        for capture_config in _captures(config, capture_ids)
+        for artifact in capture_config.artifacts
+        for rendition in artifact.renditions
+        if publication_extension(rendition.extension or SOURCE_KINDS[artifact.type][1]).lower()
+        == ".webp"
+    }
+
+
+def webp_tool_check(
+    config: AasgConfig, capture_ids: Sequence[str] | None = None
+) -> dict[str, object]:
+    required = sorted(required_webp_tools(config, capture_ids))
+    missing = [tool for tool in required if shutil.which(tool) is None]
+    if not required:
+        detail = "no WebP renditions configured"
+    elif missing:
+        detail = f"missing: {', '.join(missing)}; install libwebp"
+    else:
+        detail = f"{', '.join(required)} available"
+    return {"check": "WebP tools", "ok": not missing, "detail": detail}
+
+
 def require_media_prerequisites(
     config: AasgConfig, config_path: Path, capture_ids: Sequence[str]
 ) -> None:
@@ -99,6 +130,9 @@ def require_media_prerequisites(
     encoders = ffmpeg_encoder_check(config, shutil.which("ffmpeg"), capture_ids)
     if not encoders["ok"]:
         problems.append(f"FFmpeg encoders: {encoders['detail']}")
+    webp = webp_tool_check(config, capture_ids)
+    if not webp["ok"]:
+        problems.append(f"WebP tools: {webp['detail']}")
 
     frames = {
         (step.source, step.frame)

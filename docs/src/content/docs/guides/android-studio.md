@@ -4,7 +4,7 @@ description: Edit AASG configuration with completion, validation and Android sou
 ---
 
 The **AASG** Android Studio plugin adds YAML configuration assistance and navigation
-to the instrumentation tests that own your captures. Version 0.2.0 supports Android
+to the instrumentation tests that own your captures. Version 0.3.0 supports Android
 Studio from Quail 4 2026.1.4 Patch 1 (build 261.26222.65) through platform
 branch 262, including Rabbit 2 2026.2.2.
 
@@ -49,7 +49,7 @@ and methods produce warnings afterwards. Sync the project if test sources are mi
 
 The bundled schema provides normal YAML highlighting, AASG key and enum completion,
 field documentation, and structural diagnostics. It checks required and unknown
-fields, types, numeric constraints and schema versions. Configuration schema 9 is
+fields, types, numeric constraints and schema versions. Configuration schema 10 is
 supported; older versions receive diagnostics while class navigation still works.
 
 Use `aasg config validate` for full semantic and filesystem validation, including

@@ -6,14 +6,14 @@ editor. Files can be anywhere inside the opened project.
 
 ## Install
 
-Version **0.2.0** supports Android Studio from **Quail 4 2026.1.4 Patch 1**
+Version **0.3.0** supports Android Studio from **Quail 4 2026.1.4 Patch 1**
 (build 261.26222.65) through platform branch 262, including **Rabbit 2 2026.2.2**.
 The plugin version is independently maintained.
 
 1. Build the ZIP using the instructions below, or download the artifact from the
    repository's **Android Studio plugin** GitHub Actions workflow.
 2. Open **Settings → Plugins → gear menu → Install Plugin from Disk** and select
-   `build/distributions/aasg-android-studio-0.2.0.zip`.
+   `build/distributions/aasg-android-studio-0.3.0.zip`.
 3. Restart Studio if requested. Open and sync the Android project, then open its
    `aasg.yaml` or `aasg.yml`.
 
@@ -49,7 +49,7 @@ no AASG Android references.
 
 The bundled schema provides key and enum completion, field documentation, and
 diagnostics for required/unknown fields, types, numeric bounds and schema versions.
-It supports configuration **schema 9**. Older schemas are flagged, but class
+It supports configuration **schema 10**. Older schemas are flagged, but class
 navigation remains available. Missing classes and methods produce warnings after
 indexing finishes; sync the project if instrumentation sources are unavailable.
 

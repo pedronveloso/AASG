@@ -14,7 +14,7 @@ class AasgSchemaProviderFactory : JsonSchemaProviderFactory, DumbAware {
                 override fun isAvailable(file: VirtualFile): Boolean =
                     AasgYaml.isConfigName(file.name)
 
-                override fun getName(): String = "AASG configuration (schema 9)"
+                override fun getName(): String = "AASG configuration (schema 10)"
 
                 override fun getSchemaFile(): VirtualFile? =
                     JsonSchemaProviderFactory.getResourceFile(

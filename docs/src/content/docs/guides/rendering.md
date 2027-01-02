@@ -71,7 +71,7 @@ pipelines:
 
 | Operation | Purpose |
 | --- | --- |
-| `resize` | Resize with `contain`, `cover`, or `stretch` fit. |
+| `resize` | Resize to a width, a height, or both with `contain`, `cover`, or `stretch` fit. |
 | `crop` | Crop literal coordinates or a named semantic region. |
 | `pad` | Place media on a colored canvas. |
 | `background` | Apply one color or a theme-keyed color map. |
@@ -79,12 +79,17 @@ pipelines:
 | `redact` | Blur or cover named semantic regions. |
 | `device_frame` | Place media into a verified frame asset. |
 | `edge_fade` / `feather` | Fade selected edges or soften the alpha boundary. |
+| `hold` | Keep the last frame of a video on screen. |
 | `trim` / `temporal_fade` | Trim and fade video over time. |
 | `gesture_overlay` | Render recorded taps, swipes, and drags over video. |
 
 `gesture_overlay` may appear only once and must be the first step because its
 coordinates refer to the untouched source video. It requires a video artifact with
 metadata and `show_taps: false` on the capture.
+
+A recording ends as soon as the screen stops changing, which can be before the last cue
+has finished. The overlay then holds the last frame until it has, by up to five seconds.
+A cue that would need longer is reported as an error.
 
 ## What the operations look like
 
@@ -113,10 +118,20 @@ pipelines:
 <figure><img src="../../media/examples/resize-stretch.webp" alt="Chat screen squashed into a square" loading="lazy" /><figcaption><code>stretch</code> ignores the aspect ratio.</figcaption></figure>
 </div>
 
+Give only `width` or only `height` to keep the aspect ratio:
+
+```yaml
+pipelines:
+  half-width:
+    steps:
+      - {type: resize, width: 540}
+```
+
 ### Crop
 
 A crop takes literal coordinates, or a named region from the metadata file with optional
-`padding`. A region plus its padding has to fit inside the media.
+`padding`. Padding stops at the edges of the media, while the region itself has to lie
+inside it.
 
 ```yaml
 pipelines:
@@ -140,6 +155,8 @@ Follow a crop with `feather` to lift an overlay out of its screen, with edges th
 into whatever page or slide it sits on. It works best when the screen behind the overlay
 is not dimmed.
 
+`feather` rounds its corners by default. Set `corners: square` for a mitred fade.
+
 ```yaml
 pipelines:
   menu-highlight:
@@ -153,6 +170,10 @@ pipelines:
     steps:
       - {type: crop, region: dialog, padding: 90}
       - {type: feather, pixels: 90}
+  dialog-highlight-square:
+    steps:
+      - {type: crop, region: dialog, padding: 90}
+      - {type: feather, pixels: 90, corners: square}
 ```
 
 <div class="examples">
@@ -160,6 +181,7 @@ pipelines:
 <figure><img src="../../media/examples/dialog.webp" alt="Chat screen with a mute notifications dialog" loading="lazy" /><figcaption>The capture, with a dialog open.</figcaption></figure>
 <figure><img src="../../media/examples/dialog-crop.webp" alt="Dialog with a margin and hard edges" loading="lazy" /><figcaption>Dialog, cropped only.</figcaption></figure>
 <figure><img src="../../media/examples/dialog-highlight.webp" alt="Dialog with soft edges" loading="lazy" /><figcaption>Dialog, cropped and feathered.</figcaption></figure>
+<figure><img src="../../media/examples/dialog-highlight-square.webp" alt="Dialog with soft edges meeting in mitred corners" loading="lazy" /><figcaption>The same with <code>corners: square</code>.</figcaption></figure>
 </div>
 
 ### Edge fade
@@ -277,6 +299,46 @@ pipelines:
 <div class="examples">
 <figure><video src="../../media/examples/trim-fade.mp4" aria-label="Short chat recording that fades in and out" controls loop muted playsinline preload="metadata"></video><figcaption>Four seconds from the middle, fading in and out.</figcaption></figure>
 </div>
+
+### Hold
+
+`hold` keeps the last frame on screen, which gives viewers a moment with the result.
+
+```yaml
+pipelines:
+  linger:
+    steps:
+      - {type: gesture_overlay}
+      - {type: hold, seconds: 1.5}
+```
+
+## Output formats
+
+A rendition's `extension` picks the format. Stills can be `.png`, `.jpg`, or `.webp`, and
+videos `.mp4`, `.mov`, `.mkv`, `.webm`, `.gif`, or an animated `.webp`.
+
+```yaml
+pipelines:
+  small-loop:
+    frame_rate: 12
+    quality: 80
+    steps:
+      - {type: resize, width: 360}
+captures:
+  walkthrough:
+    # label and test as usual
+    artifacts:
+      - id: walkthrough
+        type: video
+        publish_dir: videos/raw/{locale}
+        renditions:
+          - {publish_dir: "videos/web/{locale}", pipeline: small-loop, extension: .webp}
+          - {publish_dir: "videos/gif/{locale}", pipeline: small-loop, extension: .gif}
+```
+
+WebP needs libwebp's `cwebp` for stills and `img2webp` for animations, and `quality` sets
+how hard they compress. It keeps transparency. A GIF is limited to 256 colors and is much
+larger than WebP, so lower `frame_rate` and the size for it. Both loop forever.
 
 ## Process media outside a capture
 

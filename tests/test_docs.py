@@ -11,6 +11,6 @@ def test_canonical_documentation_config_is_valid_schema_nine() -> None:
 
     config = load_config(example)
 
-    assert config.schema_version == 9
+    assert config.schema_version == 10
     assert set(config.captures) == {"home", "walkthrough"}
     assert set(config.pipelines) == {"pixel-8", "promo-video"}

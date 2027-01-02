@@ -1,0 +1,229 @@
+"""Feather corners, holding, proportional resizing, edge-clamped crops, WebP, and GIF."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+from conftest import write_config
+from pydantic import ValidationError
+
+from aasg.config import load_config
+from aasg.errors import ProcessingError
+from aasg.media import MediaProcessor, ProcessingResult, probe
+from aasg.models import PipelineConfig
+from aasg.preflight import required_render_encoders, required_webp_tools, webp_tool_check
+
+needs_libwebp = pytest.mark.skipif(
+    shutil.which("cwebp") is None or shutil.which("img2webp") is None,
+    reason="libwebp tools are not installed",
+)
+
+
+def ffmpeg(*arguments: str) -> None:
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *arguments], check=True)
+
+
+def make_image(path: Path, size: str = "100x60") -> None:
+    ffmpeg("-f", "lavfi", "-i", f"color=red:s={size}", "-frames:v", "1", str(path))
+
+
+def make_video(path: Path, seconds: float = 1.0) -> None:
+    source = f"testsrc=size=120x80:rate=10:duration={seconds}"
+    ffmpeg("-f", "lavfi", "-i", source, "-c:v", "libx264", "-pix_fmt", "yuv420p", str(path))
+
+
+def alpha(path: Path, x: int, y: int) -> int:
+    select = f"format=rgba,crop=1:1:{x}:{y}"
+    raw = ["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"]
+    pixel = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(path), "-vf", select, *raw],
+        check=True,
+        capture_output=True,
+    ).stdout
+    return pixel[3]
+
+
+def process(
+    root: Path, source: Path, output: Path, *steps: dict[str, object], dry_run: bool = False
+) -> ProcessingResult:
+    path = write_config(root, {"pipelines": {"test": {"frame_rate": 10, "steps": list(steps)}}})
+    config = load_config(path)
+    metadata = source.with_suffix(".metadata.json")
+    return MediaProcessor().process(
+        source,
+        output,
+        config.pipelines["test"],
+        config=config,
+        config_path=path,
+        metadata_path=metadata if metadata.is_file() else None,
+        dry_run=dry_run,
+    )
+
+
+def test_feather_rounds_corners_unless_square_is_requested(tmp_path: Path) -> None:
+    source = tmp_path / "source.png"
+    make_image(source, "100x100")
+    rounded = tmp_path / "rounded.png"
+    square = tmp_path / "square.png"
+
+    process(tmp_path, source, rounded, {"type": "feather", "pixels": 40})
+    process(tmp_path, source, square, {"type": "feather", "pixels": 40, "corners": "square"})
+
+    # Straight edges fade alike; near a corner the rounded fade is further out.
+    assert alpha(rounded, 20, 50) == alpha(square, 20, 50)
+    assert alpha(rounded, 20, 20) < alpha(square, 20, 20)
+    assert alpha(rounded, 0, 0) == 0
+    assert alpha(rounded, 50, 50) == 255
+
+
+@pytest.mark.parametrize(
+    ("step", "expected"),
+    [({"width": 50}, (50, 30)), ({"height": 120}, (200, 120))],
+)
+def test_resize_with_one_dimension_keeps_the_aspect_ratio(
+    tmp_path: Path, step: dict[str, int], expected: tuple[int, int]
+) -> None:
+    source = tmp_path / "source.png"
+    make_image(source)
+    output = tmp_path / "resized.png"
+
+    process(tmp_path, source, output, {"type": "resize", **step})
+
+    assert (probe(output).width, probe(output).height) == expected
+
+
+@pytest.mark.parametrize("step", [{}, {"width": 10, "fit": "cover"}])
+def test_resize_rejects_ambiguous_dimensions(step: dict[str, object]) -> None:
+    with pytest.raises(ValidationError, match="resize"):
+        PipelineConfig.model_validate({"steps": [{"type": "resize", **step}]})
+
+
+def test_crop_padding_stops_at_the_media_edges(tmp_path: Path) -> None:
+    source = tmp_path / "source.png"
+    make_image(source)
+    output = tmp_path / "cropped.png"
+    crop = {"type": "crop", "x": 5, "y": 10, "width": 40, "height": 20, "padding": 30}
+
+    process(tmp_path, source, output, crop)
+
+    assert (probe(output).width, probe(output).height) == (75, 60)
+    with pytest.raises(ProcessingError, match="exceeds media bounds"):
+        process(tmp_path, source, output, {**crop, "x": 90})
+
+
+def test_hold_keeps_the_last_frame_on_screen(tmp_path: Path) -> None:
+    source = tmp_path / "source.mp4"
+    make_video(source)
+    output = tmp_path / "held.mp4"
+
+    process(tmp_path, source, output, {"type": "hold", "seconds": 1.5})
+
+    assert probe(output).duration == pytest.approx(2.5, abs=0.15)
+
+
+def test_gesture_overlay_holds_the_last_frame_for_a_late_cue(tmp_path: Path) -> None:
+    source = tmp_path / "source.mp4"
+    make_video(source)
+    source.with_suffix(".metadata.json").write_text(
+        json.dumps(
+            {
+                "schema": 2,
+                "media": source.name,
+                "coordinate_space": {"width": 120, "height": 80, "origin": "top-left"},
+                "gestures": [{"type": "tap", "at_ms": 900, "x": 60, "y": 40}],
+            }
+        )
+    )
+    output = tmp_path / "tapped.mp4"
+
+    # The tap cue needs 480 ms from 900 ms, which ends 380 ms after the recording.
+    process(tmp_path, source, output, {"type": "gesture_overlay", "radius_px": 10})
+
+    assert probe(output).duration == pytest.approx(1.4, abs=0.1)
+
+
+@needs_libwebp
+def test_webp_still_keeps_transparency(tmp_path: Path) -> None:
+    source = tmp_path / "source.png"
+    make_image(source)
+    output = tmp_path / "still.webp"
+    pad = {"type": "pad", "width": 140, "height": 100}
+
+    result = process(tmp_path, source, output, pad)
+
+    info = probe(output)
+    assert (info.kind, info.width, info.height) == ("image", 140, 100)
+    assert any(command.startswith("cwebp") for command in result.commands)
+    decoded = tmp_path / "decoded.png"
+    ffmpeg("-i", str(output), str(decoded))
+    assert alpha(decoded, 0, 0) == 0
+    assert alpha(decoded, 70, 50) == 255
+
+
+@needs_libwebp
+def test_animated_webp_plays_for_the_length_of_the_video(tmp_path: Path) -> None:
+    source = tmp_path / "source.mp4"
+    make_video(source)
+    output = tmp_path / "loop.webp"
+
+    process(tmp_path, source, output, {"type": "resize", "width": 60})
+
+    info = probe(output)
+    assert (info.kind, info.width, info.height) == ("video", 60, 40)
+    assert info.duration == pytest.approx(1.0, abs=0.1)
+
+
+def test_gif_rendition_is_a_looping_video(tmp_path: Path) -> None:
+    source = tmp_path / "source.mp4"
+    make_video(source)
+    output = tmp_path / "loop.gif"
+
+    process(tmp_path, source, output, {"type": "resize", "width": 60})
+
+    info = probe(output)
+    assert (info.width, info.height) == (60, 40)
+    assert info.duration == pytest.approx(1.0, abs=0.15)
+    assert output.read_bytes()[:6] == b"GIF89a"
+
+
+@pytest.mark.parametrize("suffix", ["webp", "gif"])
+def test_new_video_formats_have_a_dry_run(tmp_path: Path, suffix: str) -> None:
+    source = tmp_path / "source.mp4"
+    make_video(source)
+    output = tmp_path / f"planned.{suffix}"
+
+    result = process(tmp_path, source, output, dry_run=True)
+
+    assert result.commands
+    assert not output.exists()
+
+
+def test_webp_tools_are_required_only_for_webp_renditions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rendition = {"publish_dir": "store/{locale}", "pipeline": "test", "extension": ".webp"}
+    artifact = {"id": "home", "type": "image", "publish_dir": "raw/{locale}"}
+    capture = {"label": "Home", "test": "example.HomeCaptureTest"}
+    path = write_config(
+        tmp_path,
+        {
+            "pipelines": {"test": {"steps": []}},
+            "captures": {
+                "home": {**capture, "artifacts": [{**artifact, "renditions": [rendition]}]}
+            },
+        },
+    )
+    config = load_config(path)
+    monkeypatch.setattr("aasg.preflight.shutil.which", lambda name: None)
+
+    assert required_webp_tools(config) == {"cwebp"}
+    assert required_render_encoders(config) == {"png"}
+    assert webp_tool_check(config) == {
+        "check": "WebP tools",
+        "ok": False,
+        "detail": "missing: cwebp; install libwebp",
+    }

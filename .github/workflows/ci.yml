@@ -58,9 +58,9 @@ jobs:
         with:
           python-version: "3.12"
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg webp
       - if: runner.os == 'macOS'
-        run: brew install ffmpeg
+        run: brew install ffmpeg webp
       - run: uv sync --locked
       - run: uv run ruff format --check .
       - run: uv run ruff check .

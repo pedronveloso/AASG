@@ -1,6 +1,6 @@
 # Pipelines behind the visual examples in the documentation.
 # Render them with: uv run python docs/examples/render.py
-schema: 9
+schema: 10
 android:
   prepare_tasks: []
   test_task: ":app:connectedDebugAndroidTest"
@@ -46,6 +46,10 @@ pipelines:
     steps:
       - {type: crop, region: dialog, padding: 90}
       - {type: feather, pixels: 90}
+  dialog-highlight-square:
+    steps:
+      - {type: crop, region: dialog, padding: 90}
+      - {type: feather, pixels: 90, corners: square}
 
   pad-color:
     steps:

@@ -11,7 +11,10 @@ import org.jetbrains.yaml.psi.YAMLScalar
 class AasgReferencesTest : LightJavaCodeInsightFixtureTestCase() {
     private fun configure(value: String, filename: String = "aasg.yaml"): List<AndroidReference> {
         val file =
-            myFixture.configureByText(filename, "schema: 9\ncaptures:\n  home:\n    test: $value\n")
+            myFixture.configureByText(
+                filename,
+                "schema: 10\ncaptures:\n  home:\n    test: $value\n",
+            )
         return PsiTreeUtil.findChildrenOfType(file, YAMLScalar::class.java).flatMap {
             it.references.filterIsInstance<AndroidReference>()
         }
