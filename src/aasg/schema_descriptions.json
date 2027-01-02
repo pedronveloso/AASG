@@ -126,7 +126,7 @@
     "type": "Feather operation discriminator; must be feather.",
     "pixels": "Positive alpha feather distance in pixels.",
     "corners": "Corner shape of the fade: rounded (default) or square.",
-    "radius": "Corner radius, in pixels, of the area a rounded feather leaves fully opaque. Match it to the corners of the overlay. Defaults to pixels."
+    "radius": "Corner radius, in pixels, of the area a rounded feather leaves fully opaque. The outline of the fade has a corner radius of radius plus pixels. Defaults to pixels."
   },
   "HoldStep": {
     "type": "Video hold operation discriminator; must be hold.",

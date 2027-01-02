@@ -584,7 +584,7 @@
             }
           ],
           "default": null,
-          "description": "Corner radius, in pixels, of the area a rounded feather leaves fully opaque. Match it to the corners of the overlay. Defaults to pixels.",
+          "description": "Corner radius, in pixels, of the area a rounded feather leaves fully opaque. The outline of the fade has a corner radius of radius plus pixels. Defaults to pixels.",
           "title": "Radius"
         },
         "type": {

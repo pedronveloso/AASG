@@ -159,32 +159,31 @@ pipelines:
 
 ### Highlight a menu or dialog
 
-Follow a crop with `feather` to lift an overlay out of its screen, with edges that fade
-into whatever page or slide it sits on. It works best when the screen behind the overlay
-is not dimmed.
+To show only a menu or dialog, crop to its region with no `padding`, soften its outline
+with `feather`, then `pad` it onto a transparent margin. None of the screen around the
+overlay is left in the image.
 
-`feather` rounds its corners by default. Set `radius` to the corner radius of the overlay,
-in pixels, so the fade follows its outline and no screen content is left beside its
-corners. A Material dialog's 28 dp corners are 73 px on a 420 dpi screen. Without
-`radius`, it equals `pixels`. Set `corners: square` for mitered corners.
+`feather` rounds its corners by default. The outline of the fade has a corner radius of
+`radius` plus `pixels`, so set `radius` to the overlay's corner radius minus `pixels`, or
+to 0 when the corners are smaller than the fade. A Material dialog's 28 dp corners are 73 px
+on a 420 dpi screen, which gives `radius: 49` for a 24 px fade. `corners: square` keeps
+mitered corners instead.
 
 ```yaml
 pipelines:
   menu-highlight:
     steps:
-      - {type: crop, region: menu, padding: 64}
-      - {type: feather, pixels: 64, radius: 11}
+      - {type: crop, region: menu}
+      - {type: feather, pixels: 24, radius: 0}
+      - {type: pad, width: 553, height: 800}
   dialog-crop:
     steps:
       - {type: crop, region: dialog, padding: 90}
   dialog-highlight:
     steps:
-      - {type: crop, region: dialog, padding: 90}
-      - {type: feather, pixels: 90, radius: 73}
-  dialog-highlight-square:
-    steps:
-      - {type: crop, region: dialog, padding: 90}
-      - {type: feather, pixels: 90, corners: square}
+      - {type: crop, region: dialog}
+      - {type: feather, pixels: 24, radius: 49}
+      - {type: pad, width: 968, height: 675}
 ```
 
 <div class="examples">
@@ -192,7 +191,6 @@ pipelines:
 <figure><img src="../../media/examples/dialog.webp" alt="Chat screen with a mute notifications dialog" loading="lazy" /><figcaption>The capture, with a dialog open.</figcaption></figure>
 <figure><img src="../../media/examples/dialog-crop.webp" alt="Dialog with a margin and hard edges" loading="lazy" /><figcaption>Dialog, cropped only.</figcaption></figure>
 <figure><img src="../../media/examples/dialog-highlight.webp" alt="Dialog with soft edges" loading="lazy" /><figcaption>Dialog, cropped and feathered.</figcaption></figure>
-<figure><img src="../../media/examples/dialog-highlight-square.webp" alt="Dialog with soft edges meeting in mitered corners" loading="lazy" /><figcaption>The same with <code>corners: square</code>.</figcaption></figure>
 </div>
 
 ### Edge fade
