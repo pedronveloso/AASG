@@ -29,12 +29,19 @@ pipelines:
     steps:
       - {type: resize, width: 1080, height: 1080, fit: stretch}
 
+  half-width:
+    steps:
+      - {type: resize, width: 540}
+
   crop-literal:
     steps:
       - {type: crop, x: 0, y: 0, width: 1080, height: 1200}
   menu-crop:
     steps:
       - {type: crop, region: menu, padding: 64}
+  menu-edge:
+    steps:
+      - {type: crop, region: menu, padding: 200}
   menu-highlight:
     steps:
       - {type: crop, region: menu, padding: 64}
@@ -137,3 +144,17 @@ pipelines:
       - {type: trim, start_seconds: 2.0, duration_seconds: 4.0}
       - {type: temporal_fade, in_seconds: 0.8, out_seconds: 0.8}
       - {type: resize, width: 360, height: 800}
+
+  linger:
+    steps:
+      - {type: gesture_overlay, radius_px: 60}
+      - {type: trim, start_seconds: 0, duration_seconds: 4.0}
+      - {type: hold, seconds: 2.0}
+      - {type: resize, width: 360}
+  small-loop:
+    frame_rate: 10
+    quality: 75
+    steps:
+      - {type: gesture_overlay, radius_px: 60}
+      - {type: trim, start_seconds: 2.0, duration_seconds: 4.0}
+      - {type: resize, width: 270}

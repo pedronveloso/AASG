@@ -300,14 +300,14 @@ class MediaProcessor:
         if not dry_run:
             frames.mkdir()
             self._execute(extract)
-            self._execute(
-                webp.animation_command(
-                    [str(frame) for frame in sorted(frames.glob("*.png"))],
-                    output,
-                    frame_rate=pipeline.frame_rate,
-                    quality=pipeline.quality,
-                )
+            animate = webp.animation_command(
+                [str(frame) for frame in sorted(frames.glob("*.png"))],
+                output,
+                frame_rate=pipeline.frame_rate,
+                quality=pipeline.quality,
             )
+            # img2webp reports on stderr even when it succeeds.
+            self._execute(animate, quiet=True)
         return [shlex.join(extract), shlex.join(summary)]
 
     def _gif_command(self, source: Path, output: Path, frame_rate: int) -> list[str]:
@@ -821,9 +821,9 @@ class MediaProcessor:
         ]
 
     @staticmethod
-    def _execute(command: list[str]) -> None:
+    def _execute(command: list[str], *, quiet: bool = False) -> None:
         try:
-            subprocess.run(command, check=True, timeout=300)
+            subprocess.run(command, check=True, timeout=300, capture_output=quiet)
         except FileNotFoundError as error:
             raise PrerequisiteError(f"Executable not found: {command[0]}") from error
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:

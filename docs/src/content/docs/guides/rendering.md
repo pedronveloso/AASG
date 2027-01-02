@@ -127,6 +127,10 @@ pipelines:
       - {type: resize, width: 540}
 ```
 
+<div class="examples">
+<figure><img src="../../media/examples/half-width.webp" alt="Whole chat screen at half its width" loading="lazy" /><figcaption>A 1080 by 2400 capture comes out 540 by 1200, with nothing padded or cut.</figcaption></figure>
+</div>
+
 ### Crop
 
 A crop takes literal coordinates, or a named region from the metadata file with optional
@@ -141,12 +145,16 @@ pipelines:
   menu-crop:
     steps:
       - {type: crop, region: menu, padding: 64}
+  menu-edge:
+    steps:
+      - {type: crop, region: menu, padding: 200}
 ```
 
 <div class="examples">
 <figure><img src="../../media/examples/crop-literal.webp" alt="Top of the chat screen" loading="lazy" /><figcaption>Literal coordinates: the top half.</figcaption></figure>
 <figure><img src="../../media/examples/menu.webp" alt="Chat screen with an overflow menu open" loading="lazy" /><figcaption>The capture, with its menu open.</figcaption></figure>
 <figure><img src="../../media/examples/menu-crop.webp" alt="Only the menu and a small margin around it" loading="lazy" /><figcaption>The <code>menu</code> region with padding.</figcaption></figure>
+<figure><img src="../../media/examples/menu-edge.webp" alt="The menu with a wide margin that ends at the right edge of the screen" loading="lazy" /><figcaption>A larger <code>padding</code> stops at the right edge of the screen.</figcaption></figure>
 </div>
 
 ### Highlight a menu or dialog
@@ -308,9 +316,15 @@ pipelines:
 pipelines:
   linger:
     steps:
-      - {type: gesture_overlay}
-      - {type: hold, seconds: 1.5}
+      - {type: gesture_overlay, radius_px: 60}
+      - {type: trim, start_seconds: 0, duration_seconds: 4.0}
+      - {type: hold, seconds: 2.0}
+      - {type: resize, width: 360}
 ```
+
+<div class="examples">
+<figure><video src="../../media/examples/linger.mp4" aria-label="Chat recording that freezes on its last frame before looping" controls loop muted playsinline preload="metadata"></video><figcaption>Four seconds of the recording, then two seconds on its last frame.</figcaption></figure>
+</div>
 
 ## Output formats
 
@@ -320,25 +334,34 @@ videos `.mp4`, `.mov`, `.mkv`, `.webm`, `.gif`, or an animated `.webp`.
 ```yaml
 pipelines:
   small-loop:
-    frame_rate: 12
-    quality: 80
+    frame_rate: 10
+    quality: 75
     steps:
-      - {type: resize, width: 360}
+      - {type: gesture_overlay, radius_px: 60}
+      - {type: trim, start_seconds: 2.0, duration_seconds: 4.0}
+      - {type: resize, width: 270}
 captures:
   walkthrough:
     # label and test as usual
     artifacts:
       - id: walkthrough
         type: video
+        metadata: true
         publish_dir: videos/raw/{locale}
         renditions:
           - {publish_dir: "videos/web/{locale}", pipeline: small-loop, extension: .webp}
           - {publish_dir: "videos/gif/{locale}", pipeline: small-loop, extension: .gif}
 ```
 
-WebP needs libwebp's `cwebp` for stills and `img2webp` for animations, and `quality` sets
-how hard they compress. It keeps transparency. A GIF is limited to 256 colors and is much
-larger than WebP, so lower `frame_rate` and the size for it. Both loop forever.
+<div class="examples">
+<figure><img src="../../media/examples/small-loop.webp" alt="Looping animated WebP of the chat recording" loading="lazy" /><figcaption>Animated WebP, 54 KB.</figcaption></figure>
+<figure><img src="../../media/examples/small-loop.gif" alt="Looping GIF of the chat recording" loading="lazy" /><figcaption>The same clip as a GIF, 228 KB.</figcaption></figure>
+</div>
+
+The stills on this page are WebP renditions too. WebP needs libwebp's `cwebp` for stills
+and `img2webp` for animations, and `quality` sets how hard they compress. It keeps
+transparency. A GIF is limited to 256 colors and is usually much larger, so lower
+`frame_rate` and the size for it. Both loop forever.
 
 ## Process media outside a capture
 

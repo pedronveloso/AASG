@@ -7,7 +7,7 @@ device:
 uv run python docs/examples/render.py
 ```
 
-It needs FFmpeg and `cwebp`, and writes to `docs/public/media/examples/`. Commit the
+AASG renders every file, so it needs FFmpeg and libwebp (`cwebp` and `img2webp`). It writes to `docs/public/media/examples/`. Commit the
 results together with any change to a pipeline, a capture, or the renderer. The YAML
 shown in the guides is copied from `aasg.yaml` here, and `tests/test_docs_examples.py`
 fails when they differ.
