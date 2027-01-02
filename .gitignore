@@ -42,3 +42,6 @@ docs/.astro/
 
 # Generated AASG output
 artifacts/
+
+# OpenCode review script
+.opencode-review/

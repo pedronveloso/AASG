@@ -36,6 +36,13 @@ class ReviewTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             review.parse_answer("I found nothing.")
 
+    def test_answer_with_any_malformed_finding_is_rejected(self):
+        self.assertTrue(review.parse_answer(json.dumps({"findings": [finding()]})))
+        no_body = {key: value for key, value in finding().items() if key != "body"}
+        for bad in ("text", None, no_body, finding(title=" ")):
+            with self.assertRaises(ValueError):
+                review.parse_answer(json.dumps({"findings": [finding(), bad]}))
+
     def test_final_text_is_the_last_message_and_errors_fail(self):
         events = [
             {"type": "text", "part": {"messageID": "1", "text": "thinking"}},

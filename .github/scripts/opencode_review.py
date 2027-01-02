@@ -184,6 +184,12 @@ def fingerprint(path, title):
     return hashlib.sha256(f"{path}\n{words}".encode()).hexdigest()[:12]
 
 
+def is_finding(item):
+    return isinstance(item, dict) and all(
+        isinstance(item.get(key), str) and item[key].strip() for key in ("path", "title", "body")
+    )
+
+
 def parse_answer(text):
     """The model is asked for bare JSON, but may wrap it in prose or a code fence."""
     decoder = json.JSONDecoder()
@@ -193,6 +199,9 @@ def parse_answer(text):
         except ValueError:
             continue
         if isinstance(value, dict) and isinstance(value.get("findings"), list):
+            # plan() skips what it cannot post, so reject it here and let the fallback model run.
+            if not all(map(is_finding, value["findings"])):
+                raise ValueError("The model returned a malformed finding")
             return value
     raise ValueError("The model did not return the expected JSON object")
 
