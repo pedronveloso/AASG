@@ -73,7 +73,7 @@ From the Android project root, run `aasg init` and edit the generated file. A sm
 working configuration looks like this:
 
 ```yaml
-schema: 9
+schema: 10
 
 android:
   test_task: ":app:connectedDebugAndroidTest"

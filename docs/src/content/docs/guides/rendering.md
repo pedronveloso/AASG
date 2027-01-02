@@ -71,7 +71,7 @@ pipelines:
 
 | Operation | Purpose |
 | --- | --- |
-| `resize` | Resize with `contain`, `cover`, or `stretch` fit. |
+| `resize` | Resize to a width, a height, or both with `contain`, `cover`, or `stretch` fit. |
 | `crop` | Crop literal coordinates or a named semantic region. |
 | `pad` | Place media on a colored canvas. |
 | `background` | Apply one color or a theme-keyed color map. |
@@ -79,12 +79,17 @@ pipelines:
 | `redact` | Blur or cover named semantic regions. |
 | `device_frame` | Place media into a verified frame asset. |
 | `edge_fade` / `feather` | Fade selected edges or soften the alpha boundary. |
+| `hold` | Keep the last frame of a video on screen. |
 | `trim` / `temporal_fade` | Trim and fade video over time. |
 | `gesture_overlay` | Render recorded taps, swipes, and drags over video. |
 
 `gesture_overlay` may appear only once and must be the first step because its
 coordinates refer to the untouched source video. It requires a video artifact with
 metadata and `show_taps: false` on the capture.
+
+A recording ends as soon as the screen stops changing, which can be before the last cue
+has finished. In that case the overlay holds the last frame until the cue finishes, for up
+to five seconds. A cue that would need longer is reported as an error.
 
 ## What the operations look like
 
@@ -113,10 +118,24 @@ pipelines:
 <figure><img src="../../media/examples/resize-stretch.webp" alt="Chat screen squashed into a square" loading="lazy" /><figcaption><code>stretch</code> ignores the aspect ratio.</figcaption></figure>
 </div>
 
+Give only `width` or only `height` to keep the aspect ratio:
+
+```yaml
+pipelines:
+  half-width:
+    steps:
+      - {type: resize, width: 540}
+```
+
+<div class="examples">
+<figure><img src="../../media/examples/half-width.webp" alt="Whole chat screen at half its width" loading="lazy" /><figcaption>A 1080 by 2400 capture comes out 540 by 1200, with nothing padded or cut.</figcaption></figure>
+</div>
+
 ### Crop
 
 A crop takes literal coordinates, or a named region from the metadata file with optional
-`padding`. A region plus its padding has to fit inside the media.
+`padding`. Padding stops at the edges of the media, while the region itself has to lie
+inside it.
 
 ```yaml
 pipelines:
@@ -126,12 +145,16 @@ pipelines:
   menu-crop:
     steps:
       - {type: crop, region: menu, padding: 64}
+  menu-edge:
+    steps:
+      - {type: crop, region: menu, padding: 200}
 ```
 
 <div class="examples">
 <figure><img src="../../media/examples/crop-literal.webp" alt="Top of the chat screen" loading="lazy" /><figcaption>Literal coordinates: the top half.</figcaption></figure>
 <figure><img src="../../media/examples/menu.webp" alt="Chat screen with an overflow menu open" loading="lazy" /><figcaption>The capture, with its menu open.</figcaption></figure>
 <figure><img src="../../media/examples/menu-crop.webp" alt="Only the menu and a small margin around it" loading="lazy" /><figcaption>The <code>menu</code> region with padding.</figcaption></figure>
+<figure><img src="../../media/examples/menu-edge.webp" alt="The menu with a wide margin that ends at the right edge of the screen" loading="lazy" /><figcaption>A larger <code>padding</code> stops at the right edge of the screen.</figcaption></figure>
 </div>
 
 ### Highlight a menu or dialog
@@ -139,6 +162,8 @@ pipelines:
 Follow a crop with `feather` to lift an overlay out of its screen, with edges that fade
 into whatever page or slide it sits on. It works best when the screen behind the overlay
 is not dimmed.
+
+`feather` rounds its corners by default. Set `corners: square` for mitered corners.
 
 ```yaml
 pipelines:
@@ -153,6 +178,10 @@ pipelines:
     steps:
       - {type: crop, region: dialog, padding: 90}
       - {type: feather, pixels: 90}
+  dialog-highlight-square:
+    steps:
+      - {type: crop, region: dialog, padding: 90}
+      - {type: feather, pixels: 90, corners: square}
 ```
 
 <div class="examples">
@@ -160,6 +189,7 @@ pipelines:
 <figure><img src="../../media/examples/dialog.webp" alt="Chat screen with a mute notifications dialog" loading="lazy" /><figcaption>The capture, with a dialog open.</figcaption></figure>
 <figure><img src="../../media/examples/dialog-crop.webp" alt="Dialog with a margin and hard edges" loading="lazy" /><figcaption>Dialog, cropped only.</figcaption></figure>
 <figure><img src="../../media/examples/dialog-highlight.webp" alt="Dialog with soft edges" loading="lazy" /><figcaption>Dialog, cropped and feathered.</figcaption></figure>
+<figure><img src="../../media/examples/dialog-highlight-square.webp" alt="Dialog with soft edges meeting in mitered corners" loading="lazy" /><figcaption>The same with <code>corners: square</code>.</figcaption></figure>
 </div>
 
 ### Edge fade
@@ -277,6 +307,64 @@ pipelines:
 <div class="examples">
 <figure><video src="../../media/examples/trim-fade.mp4" aria-label="Short chat recording that fades in and out" controls loop muted playsinline preload="metadata"></video><figcaption>Four seconds from the middle, fading in and out.</figcaption></figure>
 </div>
+
+### Hold
+
+`hold` keeps the last frame on screen, which gives viewers time to take in the result.
+
+```yaml
+pipelines:
+  linger:
+    steps:
+      - {type: gesture_overlay, radius_px: 60}
+      - {type: trim, start_seconds: 0, duration_seconds: 4.0}
+      - {type: hold, seconds: 2.0}
+      - {type: resize, width: 360}
+```
+
+<div class="examples">
+<figure><video src="../../media/examples/linger.mp4" aria-label="Chat recording that freezes on its last frame before looping" controls loop muted playsinline preload="metadata"></video><figcaption>Four seconds of the recording, then two seconds on its last frame.</figcaption></figure>
+</div>
+
+## Output formats
+
+A rendition's `extension` picks the format. Stills can be `.png`, `.jpg`, or `.webp`, and
+videos `.mp4`, `.mov`, `.mkv`, `.webm`, `.gif`, or an animated `.webp`.
+
+```yaml
+pipelines:
+  small-loop:
+    frame_rate: 10
+    quality: 75
+    steps:
+      - {type: gesture_overlay, radius_px: 60}
+      - {type: trim, start_seconds: 2.0, duration_seconds: 4.0}
+      - {type: resize, width: 270}
+captures:
+  walkthrough:
+    # label and test as usual
+    artifacts:
+      - id: walkthrough
+        type: video
+        metadata: true
+        publish_dir: videos/raw/{locale}
+        renditions:
+          - {publish_dir: "videos/web/{locale}", pipeline: small-loop, extension: .webp}
+          - {publish_dir: "videos/gif/{locale}", pipeline: small-loop, extension: .gif}
+```
+
+<div class="examples">
+<figure><img src="../../media/examples/small-loop.webp" alt="Looping animated WebP of the chat recording" loading="lazy" /><figcaption>Animated WebP, 54 KB.</figcaption></figure>
+<figure><img src="../../media/examples/small-loop.gif" alt="Looping GIF of the chat recording" loading="lazy" /><figcaption>The same clip as a GIF, 228 KB.</figcaption></figure>
+</div>
+
+The stills on this page are WebP renditions too. WebP needs libwebp: `cwebp` writes
+stills and `img2webp` writes animations. `quality` runs from 0 to 100, and lower values
+give smaller files.
+
+Animated WebP and GIF both loop forever, and WebP keeps transparency. A GIF is limited to
+256 colors and is usually much larger, so give it a lower `frame_rate` and a smaller size.
+It plays at 50 frames per second at most, even if `frame_rate` is higher.
 
 ## Process media outside a capture
 

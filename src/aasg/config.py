@@ -14,6 +14,8 @@ from aasg.errors import ConfigurationError
 from aasg.models import CONFIG_SCHEMA_VERSION, AasgConfig, LocalFrameSource
 
 ALLOWED_TEMPLATE_FIELDS = {"capture", "locale", "theme", "navigation", "artifact", "stem"}
+IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".webp"})
+VIDEO_EXTENSIONS = frozenset({".mp4", ".mov", ".mkv", ".webm", ".gif", ".webp"})
 SOURCE_KINDS = {
     "image": ("screenshots", ".png"),
     "video": ("videos", ".mp4"),
@@ -90,11 +92,7 @@ def validate_templates(config: AasgConfig) -> None:
                 extension = publication_extension(
                     rendition.extension or SOURCE_KINDS[artifact.type][1]
                 ).lower()
-                supported = (
-                    {".png", ".jpg", ".jpeg"}
-                    if artifact.type == "image"
-                    else {".mp4", ".mov", ".mkv", ".webm"}
-                )
+                supported = IMAGE_EXTENSIONS if artifact.type == "image" else VIDEO_EXTENSIONS
                 if artifact.type == "json" or extension not in supported:
                     raise ConfigurationError(
                         f"Unsupported {artifact.type} rendition extension: {extension}"
@@ -280,7 +278,7 @@ def project_path(config_path: Path, value: str) -> Path:
 
 
 STARTER_CONFIG = """# AASG configuration. Paths are relative to this file.
-schema: 9
+schema: 10
 project:
   artifact_root: artifacts
   run_log_root: artifacts/aasg/runs

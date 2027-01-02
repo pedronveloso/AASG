@@ -18,7 +18,7 @@ frame sources, and rendering pipelines.
 
 | Field | Required | Description |
 | --- | --- | --- |
-| `schema` | Yes | Must be `9`. Change only when migrating an AASG schema release. |
+| `schema` | Yes | Must be `10`. Change only when migrating an AASG schema release. |
 | `project` | No | Output and timeout defaults. |
 | `android` | Yes | Host commands and Android test output settings. |
 | `variants` | Yes | Named locale, theme, and capture-group values. |
@@ -96,6 +96,19 @@ Capture-level `locales` and `themes` can narrow these declared values.
 Generated filenames contain the theme and, unless `navigation: ignore`, the navigation mode.
 A capture containing a video artifact may contain JSON artifacts, but may not mix video
 and image artifacts.
+
+### Migrating schema 9 to 10
+
+Set `schema: 10`. No definition has to be rewritten, but two operations render differently:
+
+- `feather` now rounds its corners. Add `corners: square` to keep the mitered corners.
+- `crop` padding now stops at the media edges. It used to fail the rendition.
+
+`gesture_overlay` also no longer fails when the last cue runs up to five seconds past the
+end of a recording; it holds the last frame until the cue finishes.
+
+Schema 10 adds the `hold` step, `resize` with only `width` or `height`, `feather.corners`,
+the pipeline's `quality`, and `.webp` and `.gif` renditions.
 
 ### Migrating schema 8 to 9
 
@@ -184,29 +197,32 @@ rejects generated publication path collisions.
 ### `renditions[]`
 
 Each rendition needs `publish_dir` and `pipeline`; optional `extension` overrides the
-source file extension. Rendered images support `.png`, `.jpg`, and `.jpeg`; rendered
-videos support `.mp4`, `.mov`, `.mkv`, and `.webm`. WebM uses VP9; other video
-containers use H.264. The pipeline ID must exist in
+source file extension. Rendered images support `.png`, `.jpg`, `.jpeg`, and `.webp`;
+rendered videos support `.mp4`, `.mov`, `.mkv`, `.webm`, `.gif`, and `.webp`. `.mp4`,
+`.mov`, and `.mkv` use H.264 and `.webm` uses VP9. `.gif` uses FFmpeg's GIF encoder, and
+WebP is written with libwebp's `cwebp` and `img2webp`. The pipeline ID must exist in
 `pipelines`. A rendition using `gesture_overlay` requires a video artifact with
 `metadata` and `show_taps: false` on its capture.
 
 ## `pipelines`
 
-Each named pipeline contains `steps`, plus optional `frame_rate` (default `30`, positive)
-and `crf` (default `18`, integer `0`–`51`). A pipeline may contain only one
+Each named pipeline contains `steps`, plus optional `frame_rate` (default `30`, positive),
+`crf` (default `18`, integer `0`–`51`), and `quality` for WebP (default `85`, integer
+`0`–`100`). A pipeline may contain only one
 `gesture_overlay`, and it must be its first step.
 
 | Step `type` | Fields |
 | --- | --- |
-| `resize` | `width`, `height` (positive); `fit`: `contain` (default), `cover`, or `stretch`. |
-| `crop` | Either all of `x`, `y`, `width`, `height`, or `region`; `padding` defaults to `0`. |
+| `resize` | `width`, `height`, or both (positive). One alone keeps the aspect ratio. With both, `fit`: `contain` (default), `cover`, or `stretch`. |
+| `crop` | Either all of `x`, `y`, `width`, `height`, or `region`; `padding` defaults to `0` and stops at the media edges. |
 | `pad` | Positive `width`, `height`; `color` defaults to `#00000000`. |
 | `background` | `color`: one color or a map keyed by theme. |
 | `blur` | `sigma`, default `10.0`, positive. |
 | `redact` | Non-empty `regions`; `mode`: `blur` (default) or `solid`; `sigma` default `18.0`; `color` default `black`. |
 | `device_frame` | `source`, contained relative `frame`; `fit` default `cover`; optional `background`; `crop_to_frame` default `false`. |
 | `edge_fade` | Non-empty `edges` from `top`, `right`, `bottom`, `left`; positive `pixels`. |
-| `feather` | Positive `pixels`. |
+| `feather` | Positive `pixels`; `corners`: `rounded` (default) or `square`. A rounded fade wider than half the media is narrowed to fit. |
+| `hold` | Videos only. `seconds` (positive, up to `60`) to keep the last frame on screen. |
 | `trim` | `start_seconds` default `0`; positive `duration_seconds`. |
 | `temporal_fade` | `in_seconds` and `out_seconds`, both default `0` and non-negative. |
 | `gesture_overlay` | Hex `color` and `halo_color`; `radius_px` default `44`; `trail` default `true`; `timing_offset_ms` from `-10000` to `10000`; `motion`: `standard` (default) or `reduced`. |

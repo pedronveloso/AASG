@@ -10,7 +10,7 @@ import org.jetbrains.yaml.schema.YamlJsonSchemaHighlightingInspection
 class AasgSchemaTest : LightJavaCodeInsightFixtureTestCase() {
     private val validConfig =
         """
-        schema: 9
+        schema: 10
         android:
           test_task: connectedDebugAndroidTest
           additional_output_dir: app/build/outputs
@@ -40,11 +40,23 @@ class AasgSchemaTest : LightJavaCodeInsightFixtureTestCase() {
             assertNotNull(schema)
             val provider = service.getSchemaProvider(schema!!)
             assertNotNull(provider)
-            assertEquals("AASG configuration (schema 9)", provider!!.name)
+            assertEquals("AASG configuration (schema 10)", provider!!.name)
             assertNotNull(provider.schemaFile)
         }
         val file = myFixture.configureByText("application.yaml", validConfig)
         assertNull(service.getSchemaObject(file))
+    }
+
+    fun testResizeDimensionRules() {
+        fun errors(step: String): Boolean {
+            val config = validConfig + "pipelines:\n  small:\n    steps:\n      - $step\n"
+            myFixture.configureByText("aasg.yaml", config)
+            return myFixture.doHighlighting().any { it.description != null }
+        }
+        assertFalse(errors("{type: resize, width: 540}"))
+        assertFalse(errors("{type: resize, width: 540, height: 540, fit: cover}"))
+        assertTrue(errors("{type: resize}"))
+        assertTrue(errors("{type: resize, width: 540, fit: cover}"))
     }
 
     fun testValidConfigAndStructuralErrors() {
@@ -52,8 +64,8 @@ class AasgSchemaTest : LightJavaCodeInsightFixtureTestCase() {
         assertEmpty(myFixture.doHighlighting().filter { it.description != null })
         for (invalid in
             listOf(
-                validConfig.replace("schema: 9", "schema: 4"),
-                validConfig.replace("schema: 9", "schema: true"),
+                validConfig.replace("schema: 10", "schema: 4"),
+                validConfig.replace("schema: 10", "schema: true"),
                 validConfig + "unexpected: true\n",
                 validConfig.replace("    label: Home\n", ""),
                 validConfig.replace("artifacts: []", "artifacts: wrong"),
@@ -69,7 +81,7 @@ class AasgSchemaTest : LightJavaCodeInsightFixtureTestCase() {
     }
 
     fun testKeyAndEnumCompletion() {
-        myFixture.configureByText("aasg.yaml", "schema: 9\nproj<caret>\n")
+        myFixture.configureByText("aasg.yaml", "schema: 10\nproj<caret>\n")
         myFixture.completeBasic()
         assertTrue(myFixture.file.text.contains("project"))
         myFixture.configureByText("aasg.yaml", "captures:\n  home:\n    navigation: <caret>\n")

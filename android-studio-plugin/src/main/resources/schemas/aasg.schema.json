@@ -333,7 +333,7 @@
         },
         "padding": {
           "default": 0,
-          "description": "Nonnegative padding around the crop region in pixels.",
+          "description": "Nonnegative padding around the crop region in pixels. Stops at the media edges.",
           "minimum": 0,
           "title": "Padding",
           "type": "integer"
@@ -557,6 +557,16 @@
     "FeatherStep": {
       "additionalProperties": false,
       "properties": {
+        "corners": {
+          "default": "rounded",
+          "description": "Corner shape of the fade: rounded (default) or square.",
+          "enum": [
+            "rounded",
+            "square"
+          ],
+          "title": "Corners",
+          "type": "string"
+        },
         "pixels": {
           "description": "Positive alpha feather distance in pixels.",
           "exclusiveMinimum": 0,
@@ -636,6 +646,30 @@
         "type"
       ],
       "title": "GestureOverlayStep",
+      "type": "object"
+    },
+    "HoldStep": {
+      "additionalProperties": false,
+      "properties": {
+        "seconds": {
+          "description": "Seconds to keep the last frame on screen after the video ends, up to 60.",
+          "exclusiveMinimum": 0,
+          "maximum": 60,
+          "title": "Seconds",
+          "type": "number"
+        },
+        "type": {
+          "const": "hold",
+          "description": "Video hold operation discriminator; must be hold.",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "seconds"
+      ],
+      "title": "HoldStep",
       "type": "object"
     },
     "LocalFrameSource": {
@@ -758,6 +792,14 @@
           "title": "Frame Rate",
           "type": "integer"
         },
+        "quality": {
+          "default": 85,
+          "description": "WebP encoder quality, from 0 to 100. Defaults to 85.",
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Quality",
+          "type": "integer"
+        },
         "steps": {
           "description": "Ordered list of typed FFmpeg rendering operations.",
           "items": {
@@ -770,6 +812,7 @@
                 "edge_fade": "#/$defs/EdgeFadeStep",
                 "feather": "#/$defs/FeatherStep",
                 "gesture_overlay": "#/$defs/GestureOverlayStep",
+                "hold": "#/$defs/HoldStep",
                 "pad": "#/$defs/PadStep",
                 "redact": "#/$defs/RedactStep",
                 "resize": "#/$defs/ResizeStep",
@@ -808,6 +851,9 @@
               },
               {
                 "$ref": "#/$defs/TrimStep"
+              },
+              {
+                "$ref": "#/$defs/HoldStep"
               },
               {
                 "$ref": "#/$defs/TemporalFadeStep"
@@ -966,10 +1012,16 @@
     },
     "ResizeStep": {
       "additionalProperties": false,
+      "if": {
+        "required": [
+          "fit"
+        ]
+      },
+      "minProperties": 2,
       "properties": {
         "fit": {
           "default": "contain",
-          "description": "Resize fit: contain, cover or stretch. Defaults to contain.",
+          "description": "Resize fit: contain, cover or stretch. Defaults to contain; allowed only with both width and height.",
           "enum": [
             "contain",
             "cover",
@@ -979,10 +1031,18 @@
           "type": "string"
         },
         "height": {
-          "description": "Positive output height in pixels.",
-          "exclusiveMinimum": 0,
-          "title": "Height",
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Positive output height in pixels. Omit to follow the width and keep the aspect ratio.",
+          "title": "Height"
         },
         "type": {
           "const": "resize",
@@ -991,17 +1051,29 @@
           "type": "string"
         },
         "width": {
-          "description": "Positive output width in pixels.",
-          "exclusiveMinimum": 0,
-          "title": "Width",
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Positive output width in pixels. Omit to follow the height and keep the aspect ratio.",
+          "title": "Width"
         }
       },
       "required": [
-        "type",
-        "width",
-        "height"
+        "type"
       ],
+      "then": {
+        "required": [
+          "width",
+          "height"
+        ]
+      },
       "title": "ResizeStep",
       "type": "object"
     },
@@ -1181,7 +1253,7 @@
       "type": "object"
     }
   },
-  "$id": "urn:aasg:configuration:schema:9",
+  "$id": "urn:aasg:configuration:schema:10",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "AASG Android capture-to-publish configuration. Run aasg config validate for full semantic and filesystem validation.",
@@ -1233,8 +1305,8 @@
       "description": "Artifact locations and default capture timeout, relative to this configuration file."
     },
     "schema": {
-      "const": 9,
-      "description": "Configuration schema version. AASG currently requires 9; see the migration guide for older configurations.",
+      "const": 10,
+      "description": "Configuration schema version. AASG currently requires 10; see the migration guide for older configurations.",
       "title": "Schema",
       "type": "integer"
     },

@@ -48,6 +48,9 @@ A composition's total duration cannot be a variable. If recordings differ in len
 between variants, size the composition for the longest one. If a row lacks an asset that
 other rows have, the export warns, because that render would fall back to the default.
 
+GIF and animated WebP renditions are left out, with a warning, because a `<video>` element
+cannot play them. Export an MP4 or WebM instead.
+
 JSON artifacts are copied and listed in `aasg/media.json`, but have no variable to bind.
 
 ## Gestures and regions

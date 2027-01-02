@@ -20,7 +20,7 @@ from aasg.errors import ConfigurationError
 def test_loads_strict_config(tmp_path: Path) -> None:
     config = load_config(write_config(tmp_path))
 
-    assert config.schema_version == 9
+    assert config.schema_version == 10
     assert config.captures["home"].test == "example.HomeCaptureTest"
     assert config.captures["home"].navigation == "ignore"
     assert config.captures["home"].show_taps is True
@@ -318,7 +318,7 @@ def test_accepts_literal_braces_in_directory_template() -> None:
     assert render_template(template, locale="en") == "screenshots/en/{literal}"
 
 
-@pytest.mark.parametrize("schema", [1, 2, 3, 4, 5, 6, 7, 8])
+@pytest.mark.parametrize("schema", [1, 2, 3, 4, 5, 6, 7, 8, 9])
 def test_rejects_unsupported_config_schema_with_migration_guidance(
     tmp_path: Path, schema: int
 ) -> None:
@@ -326,7 +326,7 @@ def test_rejects_unsupported_config_schema_with_migration_guidance(
 
     with pytest.raises(
         ConfigurationError,
-        match=rf"Unsupported configuration schema {schema}.*requires schema 9.*migrate",
+        match=rf"Unsupported configuration schema {schema}.*requires schema 10.*migrate",
     ):
         load_config(path)
 

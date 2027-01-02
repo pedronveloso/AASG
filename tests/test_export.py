@@ -282,3 +282,25 @@ def test_export_rejects_two_assets_for_one_variable(tmp_path: Path) -> None:
 
     assert result.exit_code == 2
     assert "two assets named" in result.stderr
+
+
+def test_export_leaves_out_animated_images_that_cannot_play_as_video(tmp_path: Path) -> None:
+    path = write_config(tmp_path)
+    clip = {"type": "video", "pipeline": "small"}
+    index_assets(
+        tmp_path,
+        {"path": "a.mp4", "type": "video"},
+        {"path": "a.gif", **clip},
+        {"path": "a.webp", **clip},
+        {"path": "b.webp"},
+    )
+
+    (tmp_path / "project").mkdir()
+
+    result = export(path, tmp_path / "project")
+
+    assert result.exit_code == 0, result.stderr
+    assets = tmp_path / "project" / "assets" / "aasg"
+    assert not (assets / "a.gif").exists() and not (assets / "a.webp").exists()
+    assert (assets / "a.mp4").exists() and (assets / "b.webp").exists()
+    assert "Left out a.gif" in result.stdout + result.stderr

@@ -1,6 +1,6 @@
 {
   "AasgConfig": {
-    "schema": "Configuration schema version. AASG currently requires 9; see the migration guide for older configurations.",
+    "schema": "Configuration schema version. AASG currently requires 10; see the migration guide for older configurations.",
     "project": "Artifact locations and default capture timeout, relative to this configuration file.",
     "android": "Gradle, instrumentation, device and AndroidX Test Storage configuration.",
     "variants": "Available locales, themes and named capture groups.",
@@ -75,9 +75,9 @@
   },
   "ResizeStep": {
     "type": "Resize operation discriminator; must be resize.",
-    "width": "Positive output width in pixels.",
-    "height": "Positive output height in pixels.",
-    "fit": "Resize fit: contain, cover or stretch. Defaults to contain."
+    "width": "Positive output width in pixels. Omit to follow the height and keep the aspect ratio.",
+    "height": "Positive output height in pixels. Omit to follow the width and keep the aspect ratio.",
+    "fit": "Resize fit: contain, cover or stretch. Defaults to contain; allowed only with both width and height."
   },
   "CropStep": {
     "type": "Crop operation discriminator; must be crop.",
@@ -86,7 +86,7 @@
     "width": "Positive width of a literal crop rectangle.",
     "height": "Positive height of a literal crop rectangle.",
     "region": "Semantic metadata region ID, used instead of a literal crop rectangle.",
-    "padding": "Nonnegative padding around the crop region in pixels."
+    "padding": "Nonnegative padding around the crop region in pixels. Stops at the media edges."
   },
   "PadStep": {
     "type": "Padding operation discriminator; must be pad.",
@@ -124,7 +124,12 @@
   },
   "FeatherStep": {
     "type": "Feather operation discriminator; must be feather.",
-    "pixels": "Positive alpha feather distance in pixels."
+    "pixels": "Positive alpha feather distance in pixels.",
+    "corners": "Corner shape of the fade: rounded (default) or square."
+  },
+  "HoldStep": {
+    "type": "Video hold operation discriminator; must be hold.",
+    "seconds": "Seconds to keep the last frame on screen after the video ends, up to 60."
   },
   "TrimStep": {
     "type": "Video trim operation discriminator; must be trim.",
@@ -148,7 +153,8 @@
   "PipelineConfig": {
     "steps": "Ordered list of typed FFmpeg rendering operations.",
     "frame_rate": "Positive output video frame rate. Defaults to 30.",
-    "crf": "Video encoder constant rate factor, from 0 to 51. Defaults to 18."
+    "crf": "Video encoder constant rate factor, from 0 to 51. Defaults to 18.",
+    "quality": "WebP encoder quality, from 0 to 100. Defaults to 85."
   },
   "RemoteFrameSource": {
     "kind": "Remote frame provider discriminator; must be device-frames-media.",

@@ -48,4 +48,4 @@ Schema 2 requires `coordinate_space`; its width and height are positive and its 
 | `swipe` | `at_ms`, positive `duration_ms`, `from`, `to`; optional `cue_lead_ms`. |
 | `drag` | `at_ms`, at least two `points`; optional `cue_lead_ms`. Each point has `offset_ms`, `x`, `y`; first offset is `0` and later offsets strictly increase. |
 
-`at_ms` starts the visual cue. The wrapped test action begins `cue_lead_ms` later. Rendering rejects unsorted events, out-of-bounds coordinates, media-dimension mismatch, and gestures extending beyond the decoded video.
+`at_ms` starts the visual cue. The wrapped test action begins `cue_lead_ms` later. Rendering rejects unsorted events, out-of-bounds coordinates, and media-dimension mismatch. A cue that runs past the end of the video holds the last frame until it finishes; one that would need more than five seconds is rejected.

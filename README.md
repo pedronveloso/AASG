@@ -26,6 +26,8 @@ The site is initially served from GitHub Pages. It will move to
 - ADB from Android SDK Platform Tools
 - A project Gradle wrapper
 - FFmpeg and FFprobe
+- libwebp's `cwebp` and `img2webp`, only for `.webp` renditions (`brew install webp`, or
+  the `webp` package on Debian and Ubuntu)
 
 ## Use from agents and video tools
 
@@ -62,22 +64,30 @@ requires `--device` in that case. A previous capture selection never pins the de
 
 For source development, run `uv sync` and then `uv run aasg --help`.
 
-Configuration schema 9 infers AndroidX Test Storage source paths from capture IDs, locale,
+Configuration schema 10 infers AndroidX Test Storage source paths from capture IDs, locale,
 theme, and artifact type. Instrumentation tests can use `aasg-testkit` path builders to
 write those files. Publication directories still use `publish_dir`; AASG generates
 published filenames from capture IDs and selected variants. See the configuration
-reference for migration from schema 8.
+reference for migration from schema 9.
 
 Released versions are published to
 [PyPI](https://pypi.org/project/android-automated-screengrabs/). AASG still requires the Android
 SDK Platform Tools, a Gradle wrapper, FFmpeg, and FFprobe; run `aasg doctor` after installation to
 check the local prerequisites and encoders needed by configured renditions.
 
+## Rendering
+
+Pipelines can crop, resize, redact, frame, and fade captures, and draw gestures over
+recordings. A rendition's `extension` picks the format, including `.webp` stills and `.gif`
+or animated `.webp` clips. See the
+[rendering guide](https://pedronveloso.github.io/AASG/guides/rendering/) for each operation
+with examples.
+
 ## Android Studio plugin
 
 The optional **AASG** plugin adds YAML completion, field documentation, structural
 validation, and Cmd/Ctrl-click navigation to Java and Kotlin capture classes,
-methods, and instrumentation runners in `aasg.yaml` and `aasg.yml`. Version 0.2.0
+methods, and instrumentation runners in `aasg.yaml` and `aasg.yml`. Version 0.3.0
 supports Android Studio from Quail 4 2026.1.4 Patch 1 (build 261.26222.65)
 through platform branch 262, including Rabbit 2 2026.2.2. Keep Studio's bundled Java, Kotlin, YAML, and JSON support enabled.
 
@@ -108,7 +118,7 @@ through **Settings → Plugins → gear menu → Install Plugin from Disk**. See
 the [plugin build and installation guide](android-studio-plugin/README.md) and
 [editor documentation](https://pedronveloso.github.io/AASG/guides/android-studio/).
 Editor assistance uses a bundled schema and needs no Python installation. It
-supports configuration schema 9; older schemas are flagged while class navigation
+supports configuration schema 10; older schemas are flagged while class navigation
 remains available. Use `aasg config validate` for complete semantic and filesystem
 validation. The plugin is distributed as a ZIP and versioned independently from
 the CLI and Android testkit.

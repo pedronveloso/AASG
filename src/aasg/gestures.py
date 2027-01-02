@@ -32,6 +32,9 @@ Position = tuple[float, float]
 
 TAP_RELEASE_MS = 480
 GESTURE_RELEASE_MS = 200
+# screenrecord writes no frames once the screen settles, so a recording can end before its last
+# cue does. Anything further past the end than this is treated as a wrong timeline.
+MAX_GESTURE_HOLD_MS = 5000
 GESTURE_OVERLAY_TIMEOUT_SECONDS = 300
 GESTURE_WRITER_JOIN_TIMEOUT_SECONDS = 5
 
@@ -45,6 +48,7 @@ def gesture_overlay_command(
     height: int,
     duration: float,
     frame_rate: int,
+    hold: float = 0,
 ) -> list[str]:
     return [
         ffmpeg,
@@ -65,13 +69,15 @@ def gesture_overlay_command(
         "-i",
         "pipe:0",
         "-filter_complex",
-        f"[0:v]fps={frame_rate},setpts=PTS-STARTPTS[base];"
+        f"[0:v]fps={frame_rate},setpts=PTS-STARTPTS"
+        + (f",tpad=stop_mode=clone:stop_duration={hold:.6f}" if hold else "")
+        + "[base];"
         "[1:v]setpts=PTS-STARTPTS[gestures];"
         "[base][gestures]overlay=0:0:format=auto:shortest=1[out]",
         "-map",
         "[out]",
         "-t",
-        f"{duration:.6f}",
+        f"{duration + hold:.6f}",
         "-an",
         "-c:v",
         "ffv1",
@@ -110,12 +116,26 @@ def validate_gesture_metadata(
                 )
         start_ms = event.at_ms + step.timing_offset_ms
         end_ms = start_ms + gesture_duration_ms(event)
-        if start_ms < 0 or end_ms > duration_ms:
+        if start_ms < 0 or end_ms > duration_ms + MAX_GESTURE_HOLD_MS:
             raise ProcessingError(
                 f"gesture at {event.at_ms}ms falls outside the {duration_ms}ms video "
                 f"after timing_offset_ms={step.timing_offset_ms}"
             )
     return metadata
+
+
+def gesture_hold_seconds(
+    metadata: SemanticMetadata, step: GestureOverlayStep, duration: float
+) -> float:
+    """Return how long the last frame must stay on screen for every cue to finish."""
+    end_ms = max(
+        (
+            event.at_ms + step.timing_offset_ms + gesture_duration_ms(event)
+            for event in metadata.gestures
+        ),
+        default=0,
+    )
+    return max(0, end_ms - round(duration * 1000)) / 1000
 
 
 def gesture_duration_ms(event: GestureEvent) -> int:

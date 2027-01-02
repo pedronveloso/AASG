@@ -67,7 +67,11 @@ from aasg.models import (
     NavigationMode,
     RemoteFrameSource,
 )
-from aasg.preflight import ffmpeg_encoder_check, require_media_prerequisites
+from aasg.preflight import (
+    ffmpeg_encoder_check,
+    require_media_prerequisites,
+    webp_tool_check,
+)
 from aasg.runs import VariantKey, latest_capture_run, load_run, unfinished_variants
 from aasg.schema import generate_schema
 from aasg.state import load_selection, save_selection
@@ -312,6 +316,7 @@ def doctor(
             path = shutil.which(executable)
             checks.append({"check": name, "ok": path is not None, "detail": path or "missing"})
         checks.append(ffmpeg_encoder_check(config, ffmpeg_path))
+        checks.append(webp_tool_check(config))
         gradle = project_path(config_path, config.android.gradle_wrapper)
         checks.append({"check": "Gradle wrapper", "ok": gradle.is_file(), "detail": str(gradle)})
         if config.android.direct_instrumentation:

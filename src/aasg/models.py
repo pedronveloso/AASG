@@ -161,10 +161,28 @@ class CaptureConfig(StrictModel):
 
 
 class ResizeStep(StrictModel):
+    # The editor cannot run the validator below, so the schema states the same rules.
+    model_config = ConfigDict(
+        json_schema_extra={
+            # The type and at least one dimension; fit alone fails its dependency.
+            "minProperties": 2,
+            "if": {"required": ["fit"]},
+            "then": {"required": ["width", "height"]},
+        }
+    )
+
     type: Literal["resize"]
-    width: int = Field(gt=0)
-    height: int = Field(gt=0)
+    width: int | None = Field(default=None, gt=0)
+    height: int | None = Field(default=None, gt=0)
     fit: Literal["contain", "cover", "stretch"] = "contain"
+
+    @model_validator(mode="after")
+    def dimensions_and_fit(self) -> ResizeStep:
+        if self.width is None and self.height is None:
+            raise ValueError("resize needs width, height, or both")
+        if (self.width is None or self.height is None) and "fit" in self.model_fields_set:
+            raise ValueError("resize fit needs both width and height")
+        return self
 
 
 class CropStep(StrictModel):
@@ -238,6 +256,12 @@ class EdgeFadeStep(StrictModel):
 class FeatherStep(StrictModel):
     type: Literal["feather"]
     pixels: int = Field(gt=0)
+    corners: Literal["rounded", "square"] = "rounded"
+
+
+class HoldStep(StrictModel):
+    type: Literal["hold"]
+    seconds: float = Field(gt=0, le=60)
 
 
 class TrimStep(StrictModel):
@@ -273,6 +297,7 @@ PipelineStep = Annotated[
     | EdgeFadeStep
     | FeatherStep
     | TrimStep
+    | HoldStep
     | TemporalFadeStep
     | GestureOverlayStep,
     Field(discriminator="type"),
@@ -283,6 +308,7 @@ class PipelineConfig(StrictModel):
     steps: list[PipelineStep]
     frame_rate: int = Field(default=30, gt=0)
     crf: int = Field(default=18, ge=0, le=51)
+    quality: int = Field(default=85, ge=0, le=100)
 
     @model_validator(mode="after")
     def gesture_overlay_uses_source_coordinates(self) -> PipelineConfig:
@@ -313,11 +339,11 @@ class LocalFrameSource(StrictModel):
 
 FrameSource = Annotated[RemoteFrameSource | LocalFrameSource, Field(discriminator="kind")]
 
-CONFIG_SCHEMA_VERSION = 9
+CONFIG_SCHEMA_VERSION = 10
 
 
 class AasgConfig(StrictModel):
-    schema_version: Literal[9] = Field(alias="schema")
+    schema_version: Literal[10] = Field(alias="schema")
     project: ProjectConfig = Field(default_factory=ProjectConfig)
     android: AndroidConfig
     variants: VariantsConfig

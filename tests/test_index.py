@@ -216,7 +216,7 @@ def test_schema_command_prints_the_documented_schema() -> None:
 
     assert result.exit_code == 0
     schema = json.loads(result.stdout)
-    assert schema["$id"] == "urn:aasg:configuration:schema:9"
+    assert schema["$id"] == "urn:aasg:configuration:schema:10"
     assert schema["properties"]["captures"]["description"]
     bundled = Path(__file__).parents[1] / "android-studio-plugin/src/main/resources/schemas"
     assert schema == json.loads((bundled / "aasg.schema.json").read_text())

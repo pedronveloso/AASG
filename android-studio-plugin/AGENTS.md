@@ -40,7 +40,7 @@ capture commands from the plugin.
   installation override for development.
 - Build against the checked-in schema without requiring Python on plugin users' machines.
   Regenerate the schema when models or descriptions change; never edit generated schema by hand.
-  Keep configuration schema 9 unless the repository's YAML contract rules require a migration.
+  Keep configuration schema 10 unless the repository's YAML contract rules require a migration.
 
 ## Versioning
 

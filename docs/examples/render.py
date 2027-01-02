@@ -1,17 +1,18 @@
 """Render the documentation examples from the committed captures.
 
 Run from the repository root with `uv run python docs/examples/render.py`.
-Needs ffmpeg, plus cwebp for the still images. No device is involved.
+AASG renders every file, including the WebP stills, so this needs FFmpeg and libwebp.
+No device is involved.
 """
 
 from __future__ import annotations
 
-import subprocess
 import tempfile
 from pathlib import Path
 
 from aasg.config import load_config
 from aasg.media import MediaProcessor, probe
+from aasg.models import PipelineConfig, ResizeStep
 
 ROOT = Path(__file__).parent
 CAPTURES = ROOT / "captures"
@@ -23,13 +24,16 @@ STILLS: dict[str, tuple[str | None, str, str]] = {
     "resize-contain": ("resize-contain", "chat-light", "light"),
     "resize-cover": ("resize-cover", "chat-light", "light"),
     "resize-stretch": ("resize-stretch", "chat-light", "light"),
+    "half-width": ("half-width", "chat-light", "light"),
     "crop-literal": ("crop-literal", "chat-light", "light"),
     "menu": (None, "menu-light", "light"),
     "menu-crop": ("menu-crop", "menu-light", "light"),
+    "menu-edge": ("menu-edge", "menu-light", "light"),
     "menu-highlight": ("menu-highlight", "menu-light", "light"),
     "dialog": (None, "dialog-light", "light"),
     "dialog-crop": ("dialog-crop", "dialog-light", "light"),
     "dialog-highlight": ("dialog-highlight", "dialog-light", "light"),
+    "dialog-highlight-square": ("dialog-highlight-square", "dialog-light", "light"),
     "pad-color": ("pad-color", "chat-light", "light"),
     "pad-background-light": ("pad-background", "chat-light", "light"),
     "pad-background-dark": ("pad-background", "chat-dark", "dark"),
@@ -55,17 +59,16 @@ STILLS: dict[str, tuple[str | None, str, str]] = {
     "navigation-three-button": (None, "navigation-three-button", "light"),
 }
 
-# Output name: (pipeline, recording).
+# Output file: (pipeline, recording). The extension picks the format.
 VIDEOS: dict[str, tuple[str, str]] = {
-    "gestures": ("gestures", "chat-journey"),
-    "gestures-reduced": ("gestures-reduced", "chat-journey"),
-    "gestures-drag": ("gestures-colors", "player-journey"),
-    "trim-fade": ("trim-fade", "chat-journey"),
+    "gestures.mp4": ("gestures", "chat-journey"),
+    "gestures-reduced.mp4": ("gestures-reduced", "chat-journey"),
+    "gestures-drag.mp4": ("gestures-colors", "player-journey"),
+    "trim-fade.mp4": ("trim-fade", "chat-journey"),
+    "linger.mp4": ("linger", "chat-journey"),
+    "small-loop.webp": ("small-loop", "chat-journey"),
+    "small-loop.gif": ("small-loop", "chat-journey"),
 }
-
-
-def run(command: list[str]) -> None:
-    subprocess.run(command, check=True)
 
 
 def main() -> None:
@@ -74,12 +77,12 @@ def main() -> None:
     processor = MediaProcessor()
     OUTPUT.mkdir(parents=True, exist_ok=True)
 
-    def process(pipeline: str, source: Path, output: Path, theme: str) -> None:
+    def process(pipeline: PipelineConfig, source: Path, output: Path, theme: str) -> None:
         metadata = source.with_suffix(".metadata.json")
         processor.process(
             source,
             output,
-            config.pipelines[pipeline],
+            pipeline,
             config=config,
             config_path=config_path,
             metadata_path=metadata if metadata.is_file() else None,
@@ -87,19 +90,22 @@ def main() -> None:
         )
 
     with tempfile.TemporaryDirectory() as temporary:
-        for name, (pipeline, capture, theme) in STILLS.items():
+        for name, (pipeline_id, capture, theme) in STILLS.items():
             rendered = CAPTURES / f"{capture}.png"
-            if pipeline is not None:
+            if pipeline_id is not None:
                 output = Path(temporary) / f"{name}.png"
-                process(pipeline, rendered, output, theme)
+                process(config.pipelines[pipeline_id], rendered, output, theme)
                 rendered = output
-            info = probe(rendered)
-            command = ["cwebp", "-quiet", "-q", "85", "-alpha_q", "100"]
-            if info.width > STILL_WIDTH:
-                command += ["-resize", str(STILL_WIDTH), "0"]
-            run([*command, str(rendered), "-o", str(OUTPUT / f"{name}.webp")])
-        for name, (pipeline, capture) in VIDEOS.items():
-            process(pipeline, CAPTURES / f"{capture}.mp4", OUTPUT / f"{name}.mp4", "light")
+            # The page shows stills small, so wide ones are scaled down on the way to WebP.
+            steps = (
+                [ResizeStep(type="resize", width=STILL_WIDTH)]
+                if probe(rendered).width > STILL_WIDTH
+                else []
+            )
+            process(PipelineConfig(steps=[*steps]), rendered, OUTPUT / f"{name}.webp", theme)
+        for file_name, (pipeline_id, capture) in VIDEOS.items():
+            source = CAPTURES / f"{capture}.mp4"
+            process(config.pipelines[pipeline_id], source, OUTPUT / file_name, "light")
 
 
 if __name__ == "__main__":
