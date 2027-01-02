@@ -18,7 +18,7 @@ frame sources, and rendering pipelines.
 
 | Field | Required | Description |
 | --- | --- | --- |
-| `schema` | Yes | Must be `9`. Change only when migrating an AASG schema release. |
+| `schema` | Yes | Must be `10`. Change only when migrating an AASG schema release. |
 | `project` | No | Output and timeout defaults. |
 | `android` | Yes | Host commands and Android test output settings. |
 | `variants` | Yes | Named locale, theme, and capture-group values. |
@@ -197,16 +197,18 @@ rejects generated publication path collisions.
 ### `renditions[]`
 
 Each rendition needs `publish_dir` and `pipeline`; optional `extension` overrides the
-source file extension. Rendered images support `.png`, `.jpg`, and `.jpeg`; rendered
-videos support `.mp4`, `.mov`, `.mkv`, `.webm`, `.gif`, and `.webp`. WebM uses VP9; the
-other video containers use H.264. The pipeline ID must exist in
+source file extension. Rendered images support `.png`, `.jpg`, `.jpeg`, and `.webp`;
+rendered videos support `.mp4`, `.mov`, `.mkv`, `.webm`, `.gif`, and `.webp`. `.mp4`,
+`.mov`, and `.mkv` use H.264 and `.webm` uses VP9. `.gif` uses FFmpeg's GIF encoder, and
+WebP is written with libwebp's `cwebp` and `img2webp`. The pipeline ID must exist in
 `pipelines`. A rendition using `gesture_overlay` requires a video artifact with
 `metadata` and `show_taps: false` on its capture.
 
 ## `pipelines`
 
-Each named pipeline contains `steps`, plus optional `frame_rate` (default `30`, positive)
-and `crf` (default `18`, integer `0`–`51`). A pipeline may contain only one
+Each named pipeline contains `steps`, plus optional `frame_rate` (default `30`, positive),
+`crf` (default `18`, integer `0`–`51`), and `quality` for WebP (default `85`, integer
+`0`–`100`). A pipeline may contain only one
 `gesture_overlay`, and it must be its first step.
 
 | Step `type` | Fields |

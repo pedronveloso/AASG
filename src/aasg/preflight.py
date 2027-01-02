@@ -33,7 +33,7 @@ def required_render_encoders(
                     rendition.extension or SOURCE_KINDS[artifact.type][1]
                 ).lower()
                 if artifact.type == "image":
-                    if pipeline.steps or suffix == ".webp":
+                    if pipeline.steps:
                         required.add("png")
                     if suffix in {".jpg", ".jpeg"}:
                         required.add("mjpeg")

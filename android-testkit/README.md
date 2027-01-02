@@ -8,7 +8,7 @@ another test driver.
 androidTestImplementation("io.github.pedronveloso:aasg-testkit:0.19.0")
 ```
 
-`CaptureOutputPaths` builds the schema 9 Test Storage paths from the capture ID, locale, and
+`CaptureOutputPaths` builds the Test Storage paths from the capture ID, locale, and
 theme. For example, `video("onboarding", "en", "light")` returns
 `aasg/videos/en/onboarding-light.mp4`; `metadata(mediaPath)` returns
 `aasg/videos/en/onboarding-light.metadata.json`. Record the video at `mediaPath`, then open the
@@ -49,8 +49,8 @@ keeping the same values throughout a capture series for consistent rhythm.
 The recording dimensions, orientation, display scaling, and system-bar treatment must remain fixed
 for a journey. If the recorder crops or rotates its output, transform coordinates before passing
 them to the timeline. Avoid placing gestures under captions or near store-safe-area edges. AASG
-validates the sidecar against the decoded video and rejects timing drift that would push an animation
-past the end of the clip.
+validates the sidecar against the decoded video. When a cue runs past the end of the clip, it holds
+the last frame until the cue finishes, and rejects a cue that would need more than five seconds.
 
 ## Publishing
 

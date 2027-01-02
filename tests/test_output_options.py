@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -146,6 +147,19 @@ def test_gesture_overlay_holds_the_last_frame_for_a_late_cue(tmp_path: Path) -> 
     assert probe(output).duration == pytest.approx(1.4, abs=0.1)
 
 
+def test_hold_has_a_dry_run(tmp_path: Path) -> None:
+    source = tmp_path / "source.mp4"
+    make_video(source)
+    output = tmp_path / "planned.mp4"
+
+    result = process(tmp_path, source, output, {"type": "hold", "seconds": 1.5}, dry_run=True)
+
+    planned = shlex.split(result.commands[0])
+    assert "fps=10,tpad=stop_mode=clone:stop_duration=1.5" in planned
+    assert float(planned[planned.index("-t") + 1]) == pytest.approx(2.5, abs=0.1)
+    assert not output.exists()
+
+
 @needs_libwebp
 def test_webp_still_keeps_transparency(tmp_path: Path) -> None:
     source = tmp_path / "source.png"
@@ -221,7 +235,8 @@ def test_webp_tools_are_required_only_for_webp_renditions(
     monkeypatch.setattr("aasg.preflight.shutil.which", lambda name: None)
 
     assert required_webp_tools(config) == {"cwebp"}
-    assert required_render_encoders(config) == {"png"}
+    # cwebp reads the captured PNG itself, so FFmpeg encodes nothing.
+    assert required_render_encoders(config) == set()
     assert webp_tool_check(config) == {
         "check": "WebP tools",
         "ok": False,
