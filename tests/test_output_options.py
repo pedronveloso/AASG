@@ -6,6 +6,7 @@ import json
 import shlex
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -242,3 +243,10 @@ def test_webp_tools_are_required_only_for_webp_renditions(
         "ok": False,
         "detail": "missing: cwebp; install libwebp",
     }
+
+
+def test_quiet_commands_report_their_error_output() -> None:
+    command = [sys.executable, "-c", "import sys; sys.exit('no frames to encode')"]
+
+    with pytest.raises(ProcessingError, match="no frames to encode"):
+        MediaProcessor._execute(command, quiet=True)

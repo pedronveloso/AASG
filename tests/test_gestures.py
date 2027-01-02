@@ -141,6 +141,17 @@ def test_gesture_metadata_validates_dimensions_bounds_and_duration() -> None:
         )
 
 
+def test_gesture_cue_may_run_at_most_five_seconds_past_the_end() -> None:
+    metadata = metadata_with_gestures()
+    step = GestureOverlayStep(type="gesture_overlay")
+    end_ms = max(event.at_ms + gesture_duration_ms(event) for event in metadata.gestures)
+
+    limit = (end_ms - 5000) / 1000
+    validate_gesture_metadata(metadata, step, width=320, height=640, duration=limit)
+    with pytest.raises(ProcessingError, match="outside"):
+        validate_gesture_metadata(metadata, step, width=320, height=640, duration=limit - 0.001)
+
+
 def test_gesture_hold_covers_only_the_part_past_the_end() -> None:
     metadata = metadata_with_gestures()
     step = GestureOverlayStep(type="gesture_overlay")

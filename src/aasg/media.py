@@ -827,4 +827,7 @@ class MediaProcessor:
         except FileNotFoundError as error:
             raise PrerequisiteError(f"Executable not found: {command[0]}") from error
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-            raise ProcessingError(f"Media command failed: {shlex.join(command)}") from error
+            # Captured output never reached the terminal, so the error has to carry it.
+            captured = (error.stderr or b"").decode("utf-8", errors="replace").strip()
+            detail = f": {captured[-2000:]}" if captured else ""
+            raise ProcessingError(f"Media command failed: {shlex.join(command)}{detail}") from error
