@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import signal
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -189,7 +190,10 @@ def test_sigterm_stops_the_run_and_keeps_a_rerunnable_manifest(
 
     assert result.exit_code == 130
     assert signal.getsignal(signal.SIGTERM) == previous
-    assert manifests(tmp_path)[-1]["interrupted"] is True
+    latest = manifests(tmp_path)[-1]
+    assert latest["interrupted"] is True
+    assert latest["result"] == {"succeeded": 0, "failed": 1, "exit_code": 130}
+    assert [variant["error"] for variant in latest["variants"]] == ["Interrupted"]
     gradle.on_command = None
     assert invoke("capture", path, "--failed").exit_code == 0
     assert gradle.themes == ["light", "dark"]
@@ -240,7 +244,9 @@ def test_sigterm_during_render_finalizes_the_manifest(
     result = invoke("render", path)
 
     assert result.exit_code == 130
-    assert manifests(tmp_path)[-1]["result"]["exit_code"] == 130
+    latest = manifests(tmp_path)[-1]
+    assert latest["result"] == {"succeeded": 0, "failed": 1, "exit_code": 130}
+    assert [variant["error"] for variant in latest["variants"]] == ["Interrupted"]
 
 
 @pytest.mark.parametrize("locale", ["fr", "../../../.."])
@@ -325,3 +331,88 @@ def test_failed_reruns_only_the_failed_navigation_modes(tmp_path: Path, gradle: 
 
     assert result.exit_code == 0, result.output
     assert [key["navigation"] for key in manifests(tmp_path)[-1]["planned"]] == ["three-button"]
+
+
+def test_missing_ffprobe_alone_fails_before_any_capture(
+    tmp_path: Path, gradle: FakeGradle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = write_config(tmp_path)
+    monkeypatch.setattr(
+        "aasg.preflight.shutil.which",
+        lambda name: None if name == "ffprobe" else f"/bin/{name}",
+    )
+
+    result = capture_all(path, "--theme", "light")
+
+    assert result.exit_code != 0
+    assert "ffprobe is missing" in result.stderr
+    assert "FFmpeg encoders" not in result.stderr
+    assert gradle.themes == []
+
+
+def test_single_missing_encoder_fails_before_any_capture(
+    tmp_path: Path, gradle: FakeGradle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = write_config(tmp_path)
+    add_rendition(path, [{"type": "resize", "width": 4, "height": 4}])
+    data = yaml.safe_load(path.read_text())
+    data["captures"]["home"]["artifacts"][0]["renditions"][0]["extension"] = ".jpg"
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+    monkeypatch.setattr("aasg.preflight.shutil.which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(
+        "aasg.preflight.subprocess.run",
+        lambda command, **_: subprocess.CompletedProcess(command, 0, " V....D png  PNG\n", ""),
+    )
+
+    result = capture_all(path, "--theme", "light")
+
+    assert result.exit_code != 0
+    assert "required: mjpeg, png; missing: mjpeg" in result.stderr
+    assert gradle.themes == []
+
+
+def test_render_checks_prerequisites_before_publishing(
+    tmp_path: Path, gradle: FakeGradle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = write_config(tmp_path)
+    assert capture_all(path, "--theme", "light").exit_code == 0
+    monkeypatch.setattr("aasg.preflight.shutil.which", lambda _: None)
+
+    result = invoke("render", path)
+
+    assert result.exit_code != 0
+    assert "ffprobe is missing" in result.stderr
+    assert [manifest["kind"] for manifest in manifests(tmp_path)] == ["capture"]
+
+
+@pytest.mark.parametrize("stop_in", ["publish", "report"])
+def test_interrupted_render_keeps_published_assets(
+    tmp_path: Path, gradle: FakeGradle, monkeypatch: pytest.MonkeyPatch, stop_in: str
+) -> None:
+    path = write_config(tmp_path)
+    assert capture_all(path, "--theme", "all").exit_code == 0
+
+    def stop() -> None:
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    if stop_in == "publish":
+        calls: list[object] = []
+
+        def publish(source: Path, destination: Path) -> None:
+            calls.append(destination)
+            if len(calls) == 2:
+                stop()
+
+        monkeypatch.setattr("aasg.capture.publish_atomically", publish)
+    else:
+        monkeypatch.setattr("aasg.capture.CaptureRunner._report_result", lambda *args: stop())
+
+    result = invoke("render", path)
+
+    assert result.exit_code == 130
+    latest = manifests(tmp_path)[-1]
+    assert latest["kind"] == "render"
+    assert latest["result"]["exit_code"] == 130
+    assert latest["result"]["succeeded"] == 1
+    assert latest["assets"] == ["artifacts/screenshots/raw/en/home-light.png"]
+    assert len(latest["variants"]) == (2 if stop_in == "publish" else 1)

@@ -268,7 +268,7 @@ class CaptureRunner:
         except KeyboardInterrupt:
             for run_root, manifest in started:
                 if "result" not in manifest:
-                    self._write_interrupted(run_root, manifest)
+                    self._write_interrupted(run_root, manifest, config_path.resolve().parent)
             raise
 
     def _run_matrix(
@@ -531,28 +531,32 @@ class CaptureRunner:
             for number, key in enumerate(planned, start=1):
                 position = f"[{number}/{len(planned)}] {key.name}"
                 report(position)
-                variant = self._run_variant(
-                    config=config,
-                    config_path=config_path,
-                    artifact_root=artifact_root,
-                    additional_output=additional_output,
-                    run_root=run_root,
-                    device=device,
-                    capture_id=key.capture,
-                    capture=config.captures[key.capture],
-                    locale=key.locale,
-                    theme=key.theme,
-                    navigation_mode=None
-                    if key.navigation == "ignore"
-                    else cast(NavigationMode, key.navigation),
-                    navigation=navigation,
-                    defaults=defaults,
-                    show_taps=show_taps,
-                    dry_run=dry_run,
-                    verbose=verbose,
-                    report=report,
-                )
                 log_path = run_root / "commands" / f"{key.name}.log"
+                try:
+                    variant = self._run_variant(
+                        config=config,
+                        config_path=config_path,
+                        artifact_root=artifact_root,
+                        additional_output=additional_output,
+                        run_root=run_root,
+                        device=device,
+                        capture_id=key.capture,
+                        capture=config.captures[key.capture],
+                        locale=key.locale,
+                        theme=key.theme,
+                        navigation_mode=None
+                        if key.navigation == "ignore"
+                        else cast(NavigationMode, key.navigation),
+                        navigation=navigation,
+                        defaults=defaults,
+                        show_taps=show_taps,
+                        dry_run=dry_run,
+                        verbose=verbose,
+                        report=report,
+                    )
+                except KeyboardInterrupt:
+                    manifest["variants"].append(self._interrupted_variant(key, run_root, log_path))
+                    raise
                 if log_path.is_file():
                     variant["log"] = log_path.relative_to(run_root).as_posix()
                 manifest["variants"].append(variant)
@@ -564,6 +568,8 @@ class CaptureRunner:
                 self._report_result(report, position, variant, log_path)
         except KeyboardInterrupt as error:
             interruption = error
+            statuses = [item["status"] for item in manifest["variants"]]
+            succeeded, failed = statuses.count("succeeded"), statuses.count("failed")
         finally:
             if navigation is not None:
                 try:
@@ -1157,43 +1163,47 @@ class CaptureRunner:
         succeeded = 0
         failed = 0
         configured = configured_variants(config)
-        for number, key in enumerate(variants, start=1):
-            position = f"[{number}/{len(variants)}] {key.name}"
-            report(position)
-            variant: dict[str, Any] = {**key._asdict(), "status": "failed", "artifacts": []}
-            try:
-                # Manifest values only become paths once they match the configuration.
-                if key not in configured:
-                    raise ConfigurationError(f"Variant {key.name!r} is no longer configured")
-                capture = config.captures[key.capture]
-                staged, publications, indexed = self._collect_variant(
-                    config,
-                    config_path,
-                    artifact_root,
-                    run_root,
-                    key.capture,
-                    capture,
-                    key.locale,
-                    key.theme,
-                    key.navigation,
-                    self._staged_locator(staging_path(source_run, key)),
-                    dry_run,
-                )
-                variant["artifacts"] = staged
-                if not dry_run:
-                    self._publish(config, artifact_root, key, publications, indexed, report)
-                variant["status"] = "succeeded"
-                succeeded += 1
-            except KeyboardInterrupt:
-                self._write_interrupted(run_root, manifest)
-                raise
-            except Exception as error:  # render the remaining variants
-                variant["error"] = redact_error(error)
-                variant["exit_code"] = self._error_code(error)
-                failed += 1
-            manifest["variants"].append(variant)
-            self._write_manifest(run_root, manifest)
-            self._report_result(report, position, variant)
+        try:
+            for number, key in enumerate(variants, start=1):
+                position = f"[{number}/{len(variants)}] {key.name}"
+                report(position)
+                variant: dict[str, Any] = {**key._asdict(), "status": "failed", "artifacts": []}
+                try:
+                    # Manifest values only become paths once they match the configuration.
+                    if key not in configured:
+                        raise ConfigurationError(f"Variant {key.name!r} is no longer configured")
+                    capture = config.captures[key.capture]
+                    staged, publications, indexed = self._collect_variant(
+                        config,
+                        config_path,
+                        artifact_root,
+                        run_root,
+                        key.capture,
+                        capture,
+                        key.locale,
+                        key.theme,
+                        key.navigation,
+                        self._staged_locator(staging_path(source_run, key)),
+                        dry_run,
+                    )
+                    variant["artifacts"] = staged
+                    if not dry_run:
+                        self._publish(config, artifact_root, key, publications, indexed, report)
+                    variant["status"] = "succeeded"
+                    succeeded += 1
+                except KeyboardInterrupt:
+                    manifest["variants"].append(self._interrupted_variant(key))
+                    raise
+                except Exception as error:  # render the remaining variants
+                    variant["error"] = redact_error(error)
+                    variant["exit_code"] = self._error_code(error)
+                    failed += 1
+                manifest["variants"].append(variant)
+                self._write_manifest(run_root, manifest)
+                self._report_result(report, position, variant)
+        except KeyboardInterrupt:
+            self._write_interrupted(run_root, manifest, config_path.resolve().parent)
+            raise
         exit_code = max(
             (int(variant.get("exit_code", 0)) for variant in manifest["variants"]), default=0
         )
@@ -1240,7 +1250,25 @@ class CaptureRunner:
             return int(error.exit_code)
         return int(ExitCode.PROCESSING_FAILED)
 
-    def _write_interrupted(self, run_root: Path, manifest: dict[str, Any]) -> None:
+    @staticmethod
+    def _interrupted_variant(
+        key: VariantKey, run_root: Path | None = None, log_path: Path | None = None
+    ) -> dict[str, Any]:
+        """Record the variant that was in progress when the run was stopped."""
+        variant: dict[str, Any] = {
+            **key._asdict(),
+            "status": "failed",
+            "error": "Interrupted",
+            "exit_code": int(ExitCode.INTERRUPTED),
+            "artifacts": [],
+        }
+        if run_root is not None and log_path is not None and log_path.is_file():
+            variant["log"] = log_path.relative_to(run_root).as_posix()
+        return variant
+
+    def _write_interrupted(
+        self, run_root: Path, manifest: dict[str, Any], project_root: Path
+    ) -> None:
         """Finalize a run stopped before it could report its own result."""
         for name in ("navigation", "defaults", "show_taps"):
             restoration = manifest.get(name, {}).get("restoration", {})
@@ -1249,7 +1277,7 @@ class CaptureRunner:
         statuses = [variant.get("status") for variant in manifest["variants"]]
         manifest["interrupted"] = True
         manifest["completed_at"] = datetime.now(UTC).isoformat()
-        manifest.setdefault("assets", [])
+        manifest["assets"] = published_asset_paths(manifest, project_root)
         manifest["result"] = {
             "succeeded": statuses.count("succeeded"),
             "failed": statuses.count("failed"),
