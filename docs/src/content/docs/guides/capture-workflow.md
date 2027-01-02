@@ -85,7 +85,8 @@ in the [asset index](../../reference/asset-index/). A
 render also records its `source_run`.
 
 Ctrl-C and `SIGTERM`, as sent by a cancelled CI job, both stop the running command,
-restore managed device settings, and write the manifest.
+restore managed device settings, and write the manifest. The variant that was in progress
+is recorded as failed with the error `Interrupted`.
 
 ## Re-render without a device
 

@@ -531,28 +531,32 @@ class CaptureRunner:
             for number, key in enumerate(planned, start=1):
                 position = f"[{number}/{len(planned)}] {key.name}"
                 report(position)
-                variant = self._run_variant(
-                    config=config,
-                    config_path=config_path,
-                    artifact_root=artifact_root,
-                    additional_output=additional_output,
-                    run_root=run_root,
-                    device=device,
-                    capture_id=key.capture,
-                    capture=config.captures[key.capture],
-                    locale=key.locale,
-                    theme=key.theme,
-                    navigation_mode=None
-                    if key.navigation == "ignore"
-                    else cast(NavigationMode, key.navigation),
-                    navigation=navigation,
-                    defaults=defaults,
-                    show_taps=show_taps,
-                    dry_run=dry_run,
-                    verbose=verbose,
-                    report=report,
-                )
                 log_path = run_root / "commands" / f"{key.name}.log"
+                try:
+                    variant = self._run_variant(
+                        config=config,
+                        config_path=config_path,
+                        artifact_root=artifact_root,
+                        additional_output=additional_output,
+                        run_root=run_root,
+                        device=device,
+                        capture_id=key.capture,
+                        capture=config.captures[key.capture],
+                        locale=key.locale,
+                        theme=key.theme,
+                        navigation_mode=None
+                        if key.navigation == "ignore"
+                        else cast(NavigationMode, key.navigation),
+                        navigation=navigation,
+                        defaults=defaults,
+                        show_taps=show_taps,
+                        dry_run=dry_run,
+                        verbose=verbose,
+                        report=report,
+                    )
+                except KeyboardInterrupt:
+                    manifest["variants"].append(self._interrupted_variant(key, run_root, log_path))
+                    raise
                 if log_path.is_file():
                     variant["log"] = log_path.relative_to(run_root).as_posix()
                 manifest["variants"].append(variant)
@@ -564,6 +568,7 @@ class CaptureRunner:
                 self._report_result(report, position, variant, log_path)
         except KeyboardInterrupt as error:
             interruption = error
+            failed = sum(item["status"] == "failed" for item in manifest["variants"])
         finally:
             if navigation is not None:
                 try:
@@ -1185,6 +1190,7 @@ class CaptureRunner:
                 variant["status"] = "succeeded"
                 succeeded += 1
             except KeyboardInterrupt:
+                manifest["variants"].append(self._interrupted_variant(key))
                 self._write_interrupted(run_root, manifest)
                 raise
             except Exception as error:  # render the remaining variants
@@ -1239,6 +1245,22 @@ class CaptureRunner:
         if isinstance(error, AasgError):
             return int(error.exit_code)
         return int(ExitCode.PROCESSING_FAILED)
+
+    @staticmethod
+    def _interrupted_variant(
+        key: VariantKey, run_root: Path | None = None, log_path: Path | None = None
+    ) -> dict[str, Any]:
+        """Record the variant that was in progress when the run was stopped."""
+        variant: dict[str, Any] = {
+            **key._asdict(),
+            "status": "failed",
+            "error": "Interrupted",
+            "exit_code": int(ExitCode.INTERRUPTED),
+            "artifacts": [],
+        }
+        if run_root is not None and log_path is not None and log_path.is_file():
+            variant["log"] = log_path.relative_to(run_root).as_posix()
+        return variant
 
     def _write_interrupted(self, run_root: Path, manifest: dict[str, Any]) -> None:
         """Finalize a run stopped before it could report its own result."""
