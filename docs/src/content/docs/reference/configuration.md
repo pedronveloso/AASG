@@ -101,7 +101,8 @@ and image artifacts.
 
 Set `schema: 10`. No definition has to be rewritten, but two operations render differently:
 
-- `feather` now eases its fade and rounds its corners. Add `corners: square` to keep\n  mitered corners.
+- `feather` now eases its fade and rounds its corners. Add `corners: square` to keep
+  mitered corners.
 - `crop` padding now stops at the media edges. It used to fail the rendition.
 
 `gesture_overlay` also no longer fails when the last cue runs up to five seconds past the
