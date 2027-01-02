@@ -18,6 +18,7 @@ from aasg.errors import ProcessingError
 from aasg.media import MediaProcessor, ProcessingResult, probe
 from aasg.models import PipelineConfig
 from aasg.preflight import required_render_encoders, required_webp_tools, webp_tool_check
+from aasg.webp import still_command
 
 needs_libwebp = pytest.mark.skipif(
     shutil.which("cwebp") is None or shutil.which("img2webp") is None,
@@ -213,8 +214,30 @@ def test_new_video_formats_have_a_dry_run(tmp_path: Path, suffix: str) -> None:
 
     result = process(tmp_path, source, output, dry_run=True)
 
-    assert result.commands
+    encode = shlex.split(result.commands[-1])
+    assert encode[encode.index("-loop") + 1] == "0"
+    if suffix == "webp":
+        assert encode[encode.index("-q") + 1] == "85"
     assert not output.exists()
+
+
+def test_pipeline_quality_reaches_cwebp(tmp_path: Path) -> None:
+    source = tmp_path / "source.png"
+    make_image(source)
+
+    command = still_command(source, tmp_path / "out.webp", quality=40)
+
+    assert command[command.index("-q") + 1] == "40"
+
+
+@needs_libwebp
+def test_lossless_webp_dimensions_are_read(tmp_path: Path) -> None:
+    source = tmp_path / "source.png"
+    make_image(source)
+    output = tmp_path / "lossless.webp"
+    subprocess.run(["cwebp", "-quiet", "-lossless", str(source), "-o", str(output)], check=True)
+
+    assert (probe(output).width, probe(output).height) == (100, 60)
 
 
 def test_webp_tools_are_required_only_for_webp_renditions(
