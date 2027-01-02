@@ -573,20 +573,6 @@
           "title": "Pixels",
           "type": "integer"
         },
-        "radius": {
-          "anyOf": [
-            {
-              "minimum": 0,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Corner radius, in pixels, of the area a rounded feather leaves fully opaque. The outline of the fade has a corner radius of radius plus pixels. Defaults to pixels.",
-          "title": "Radius"
-        },
         "type": {
           "const": "feather",
           "description": "Feather operation discriminator; must be feather.",

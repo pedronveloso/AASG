@@ -444,11 +444,10 @@ class MediaProcessor:
             return command, info, None
         if isinstance(step, FeatherStep):
             if step.corners == "rounded":
-                radius = step.pixels if step.radius is None else step.radius
-                expression = self._rounded_alpha_expression(step.pixels, radius, info)
+                expression = self._rounded_alpha_expression(step.pixels, info)
             else:
                 expression = self._alpha_expression(["top", "right", "bottom", "left"], step.pixels)
-            command = self._alpha_mask(source, output, expression, info)
+            command = self._alpha_mask(source, output, self._eased(expression), info)
             return command, info, None
         if isinstance(step, TrimStep):
             expression = (
@@ -817,20 +816,23 @@ class MediaProcessor:
         return f"255*max(0,{expression})"
 
     @staticmethod
-    def _rounded_alpha_expression(pixels: int, radius: int, info: MediaInfo) -> str:
-        # The alpha follows a rounded rectangle: the fade runs from its outline to a
-        # fully opaque middle whose corners have the given radius. A band wider than half
-        # the media would leave even the center transparent.
-        limit = max(1, (min(info.width, info.height) - 1) // 2)
-        band = min(pixels, limit)
-        outer = min(radius + band, limit)
-        across = "min(X,W-1-X)"
-        down = "min(Y,H-1-Y)"
-        horizontal = f"max(0,{outer}-{across})"
-        vertical = f"max(0,{outer}-{down})"
-        corner = f"{outer}-hypot({horizontal},{vertical})"
-        depth = f"if(gt({horizontal}*{vertical},0),{corner},min({across},{down}))"
-        return f"255*clip(({depth})/{band},0,1)"
+    def _eased(expression: str) -> str:
+        # A straight ramp leaves dark content readable close to the edge. Cubing a
+        # smoothstep keeps the outer part of the band all but transparent and still
+        # meets the opaque middle without a crease.
+        ramp = f"(({expression})/255)"
+        return f"255*pow({ramp}*{ramp}*(3-2*{ramp}),3)"
+
+    @staticmethod
+    def _rounded_alpha_expression(pixels: int, info: MediaInfo) -> str:
+        # Distance into the fade band along each axis. Combining them radially rounds the
+        # corners, where taking the smaller alpha of the two would leave a mitred seam.
+        # A band wider than half the media would leave even the center transparent.
+        across = max(1, min(pixels, (info.width - 1) // 2))
+        down = max(1, min(pixels, (info.height - 1) // 2))
+        horizontal = f"max(0,{across}-min(X,W-1-X))/{across}"
+        vertical = f"max(0,{down}-min(Y,H-1-Y))/{down}"
+        return f"255*max(0,1-hypot({horizontal},{vertical}))"
 
     @staticmethod
     def _output_options(command: list[str], output: Path, info: MediaInfo) -> list[str]:

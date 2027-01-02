@@ -101,13 +101,13 @@ and image artifacts.
 
 Set `schema: 10`. No definition has to be rewritten, but two operations render differently:
 
-- `feather` now rounds its corners. Add `corners: square` to keep the mitered corners.
+- `feather` now eases its fade and rounds its corners. Add `corners: square` to keep\n  mitered corners.
 - `crop` padding now stops at the media edges. It used to fail the rendition.
 
 `gesture_overlay` also no longer fails when the last cue runs up to five seconds past the
 end of a recording; it holds the last frame until the cue finishes.
 
-Schema 10 adds the `hold` step, `resize` with only `width` or `height`, `feather.corners` and `feather.radius`,
+Schema 10 adds the `hold` step, `resize` with only `width` or `height`, `feather.corners`,
 the pipeline's `quality`, and `.webp` and `.gif` renditions.
 
 ### Migrating schema 8 to 9
@@ -221,7 +221,7 @@ Each named pipeline contains `steps`, plus optional `frame_rate` (default `30`, 
 | `redact` | Non-empty `regions`; `mode`: `blur` (default) or `solid`; `sigma` default `18.0`; `color` default `black`. |
 | `device_frame` | `source`, contained relative `frame`; `fit` default `cover`; optional `background`; `crop_to_frame` default `false`. |
 | `edge_fade` | Non-empty `edges` from `top`, `right`, `bottom`, `left`; positive `pixels`. |
-| `feather` | Positive `pixels`; `corners`: `rounded` (default) or `square`; with rounded corners, `radius` sets the corner radius of the opaque area (default: `pixels`). A rounded fade wider than half the media is narrowed to fit. |
+| `feather` | Positive `pixels`; `corners`: `rounded` (default) or `square`. A rounded fade wider than half the media is narrowed to fit. |
 | `hold` | Videos only. `seconds` (positive, up to `60`) to keep the last frame on screen. |
 | `trim` | `start_seconds` default `0`; positive `duration_seconds`. |
 | `temporal_fade` | `in_seconds` and `out_seconds`, both default `0` and non-negative. |

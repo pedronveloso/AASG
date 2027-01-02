@@ -17,7 +17,7 @@ from pydantic import ValidationError
 from aasg.config import load_config
 from aasg.errors import ProcessingError
 from aasg.media import MediaProcessor, ProcessingResult, probe
-from aasg.models import FeatherStep, PipelineConfig
+from aasg.models import PipelineConfig
 from aasg.preflight import required_render_encoders, required_webp_tools, webp_tool_check
 from aasg.webp import still_command
 
@@ -84,25 +84,18 @@ def test_feather_rounds_corners_unless_square_is_requested(tmp_path: Path) -> No
     assert alpha(rounded, 50, 50) == 255
 
 
-def test_feather_radius_rounds_the_opaque_area(tmp_path: Path) -> None:
+@pytest.mark.parametrize("corners", ["rounded", "square"])
+def test_feather_all_but_clears_the_outer_edge(tmp_path: Path, corners: str) -> None:
     source = tmp_path / "source.png"
     make_image(source, "200x200")
-    sharp = tmp_path / "sharp.png"
-    rounded = tmp_path / "rounded.png"
+    output = tmp_path / "feathered.png"
 
-    process(tmp_path, source, sharp, {"type": "feather", "pixels": 20, "radius": 0})
-    process(tmp_path, source, rounded, {"type": "feather", "pixels": 20, "radius": 40})
+    process(tmp_path, source, output, {"type": "feather", "pixels": 60, "corners": corners})
 
-    # The corner of the opaque area is cut by the radius; the straight edges are not.
-    assert alpha(sharp, 20, 20) == 255
-    assert alpha(rounded, 20, 20) < 128
-    assert alpha(sharp, 20, 100) == alpha(rounded, 20, 100) == 255
-    assert alpha(rounded, 40, 40) == 255
-
-
-def test_feather_radius_requires_rounded_corners() -> None:
-    with pytest.raises(ValidationError, match="rounded corners"):
-        FeatherStep(type="feather", pixels=10, corners="square", radius=4)
+    # A quarter of the way in there is next to nothing; the ramp still ends opaque.
+    assert alpha(output, 15, 100) <= 2
+    assert 10 < alpha(output, 30, 100) < alpha(output, 45, 100) < 255
+    assert alpha(output, 60, 100) == 255
 
 
 @pytest.mark.parametrize(

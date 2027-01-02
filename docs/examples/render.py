@@ -33,6 +33,7 @@ STILLS: dict[str, tuple[str | None, str, str]] = {
     "dialog": (None, "dialog-light", "light"),
     "dialog-crop": ("dialog-crop", "dialog-light", "light"),
     "dialog-highlight": ("dialog-highlight", "dialog-light", "light"),
+    "dialog-highlight-square": ("dialog-highlight-square", "dialog-light", "light"),
     "pad-color": ("pad-color", "chat-light", "light"),
     "pad-background-light": ("pad-background", "chat-light", "light"),
     "pad-background-dark": ("pad-background", "chat-dark", "dark"),
