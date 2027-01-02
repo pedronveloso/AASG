@@ -225,6 +225,14 @@ class CommandTest(unittest.TestCase):
             )
             self.assertEqual(f"OpenCode error: {expected}\n", result.stdout)
 
+    def test_check_fails_without_a_usable_answer(self):
+        script = review.__file__
+        command = [sys.executable, script, "check"]
+        subprocess.run([*command, self.events()], check=True)
+        Path("empty.jsonl").write_text("")
+        result = subprocess.run([*command, "empty.jsonl"], capture_output=True)
+        self.assertNotEqual(0, result.returncode)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,7 @@
 """GitHub side of the OpenCode review. The model never sees the GitHub token.
 
 prepare: writes the diff and the findings already posted into the checkout.
+check:   fails unless the model answered, so that the workflow can try another model.
 post:    turns the model's JSON answer into line comments on the pull request.
 errors:  prints why OpenCode failed, for the job log.
 """
@@ -381,9 +382,14 @@ def post(events_path):
 if __name__ == "__main__":
     if sys.argv[1:] == ["prepare"]:
         prepare()
+    elif len(sys.argv) == 3 and sys.argv[1] == "check":
+        read_answer(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "post":
         post(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "errors":
         print_errors(sys.argv[2])
     else:
-        sys.exit("usage: opencode_review.py prepare | post <events.jsonl> | errors <events.jsonl>")
+        sys.exit(
+            "usage: opencode_review.py prepare | check <events.jsonl> | "
+            "post <events.jsonl> | errors <events.jsonl>"
+        )
