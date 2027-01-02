@@ -323,6 +323,7 @@ def test_gif_frame_rate_is_capped(tmp_path: Path) -> None:
 
 
 @needs_libwebp
+@pytest.mark.skipif(shutil.which("webpmux") is None, reason="webpmux is not installed")
 def test_unchanging_video_is_still_an_animation(tmp_path: Path) -> None:
     source = tmp_path / "source.mp4"
     ffmpeg("-f", "lavfi", "-i", "color=red:s=120x80:r=10:d=2", "-pix_fmt", "yuv420p", str(source))
