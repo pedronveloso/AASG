@@ -163,7 +163,8 @@ Follow a crop with `feather` to lift an overlay out of its screen, with edges th
 into whatever page or slide it sits on. It works best when the screen behind the overlay
 is not dimmed.
 
-`feather` rounds its corners by default. Set `corners: square` for mitered corners.
+The fade is eased, so screen content near the outer edge all but disappears. `feather`
+rounds its corners by default. Set `corners: square` for mitered corners.
 
 ```yaml
 pipelines:

@@ -84,6 +84,20 @@ def test_feather_rounds_corners_unless_square_is_requested(tmp_path: Path) -> No
     assert alpha(rounded, 50, 50) == 255
 
 
+@pytest.mark.parametrize("corners", ["rounded", "square"])
+def test_feather_all_but_clears_the_outer_edge(tmp_path: Path, corners: str) -> None:
+    source = tmp_path / "source.png"
+    make_image(source, "200x200")
+    output = tmp_path / "feathered.png"
+
+    process(tmp_path, source, output, {"type": "feather", "pixels": 60, "corners": corners})
+
+    # A quarter of the way in there is next to nothing; the ramp still ends opaque.
+    assert alpha(output, 15, 100) <= 2
+    assert 10 < alpha(output, 30, 100) < alpha(output, 45, 100) < 255
+    assert alpha(output, 60, 100) == 255
+
+
 @pytest.mark.parametrize(
     ("step", "expected"),
     [({"width": 50}, (50, 30)), ({"height": 120}, (200, 120))],

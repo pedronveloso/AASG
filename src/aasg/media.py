@@ -447,7 +447,7 @@ class MediaProcessor:
                 expression = self._rounded_alpha_expression(step.pixels, info)
             else:
                 expression = self._alpha_expression(["top", "right", "bottom", "left"], step.pixels)
-            command = self._alpha_mask(source, output, expression, info)
+            command = self._alpha_mask(source, output, self._eased(expression), info)
             return command, info, None
         if isinstance(step, TrimStep):
             expression = (
@@ -814,6 +814,14 @@ class MediaProcessor:
         for term in terms[1:]:
             expression = f"min({expression},{term})"
         return f"255*max(0,{expression})"
+
+    @staticmethod
+    def _eased(expression: str) -> str:
+        # A straight ramp leaves dark content readable close to the edge. Cubing a
+        # smoothstep keeps the outer part of the band all but transparent and still
+        # meets the opaque middle without a crease.
+        ramp = f"(({expression})/255)"
+        return f"255*pow({ramp}*{ramp}*(3-2*{ramp}),3)"
 
     @staticmethod
     def _rounded_alpha_expression(pixels: int, info: MediaInfo) -> str:
