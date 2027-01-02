@@ -21,7 +21,7 @@ jobs:
       github.actor != 'dependabot[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       PR_NUMBER: ${{ github.event.pull_request.number }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -57,11 +57,13 @@ jobs:
       # The model gets no GitHub token and no shell: config.json allows only read, grep and glob.
       # Project config is ignored, so .opencode/ cannot add permissions, MCP servers or plugins.
       - name: Run OpenCode
+        id: review_primary
+        continue-on-error: true
         timeout-minutes: 12
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           MODEL: opencode/big-pickle
-        run: |
+        run: &run_opencode |
           mkdir -p "$RUNNER_TEMP/opencode-home"
           status=0
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/opencode-home" \
@@ -81,6 +83,16 @@ jobs:
             python3 .github/scripts/opencode_review.py errors "$RUNNER_TEMP/events.jsonl"
             exit "$status"
           fi
+          python3 .github/scripts/opencode_review.py check "$RUNNER_TEMP/events.jsonl"
+
+      # big-pickle's free quota runs out at times, so another free model takes over.
+      - name: Run OpenCode (fallback)
+        if: steps.review_primary.outcome == 'failure'
+        timeout-minutes: 12
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          MODEL: opencode/deepseek-v4.1-flash-free
+        run: *run_opencode
 
       - name: Post line comments
         env:
