@@ -383,3 +383,36 @@ def test_render_checks_prerequisites_before_publishing(
     assert result.exit_code != 0
     assert "ffprobe is missing" in result.stderr
     assert [manifest["kind"] for manifest in manifests(tmp_path)] == ["capture"]
+
+
+@pytest.mark.parametrize("stop_in", ["publish", "report"])
+def test_interrupted_render_keeps_published_assets(
+    tmp_path: Path, gradle: FakeGradle, monkeypatch: pytest.MonkeyPatch, stop_in: str
+) -> None:
+    path = write_config(tmp_path)
+    assert capture_all(path, "--theme", "all").exit_code == 0
+
+    def stop() -> None:
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    if stop_in == "publish":
+        calls: list[object] = []
+
+        def publish(source: Path, destination: Path) -> None:
+            calls.append(destination)
+            if len(calls) == 2:
+                stop()
+
+        monkeypatch.setattr("aasg.capture.publish_atomically", publish)
+    else:
+        monkeypatch.setattr("aasg.capture.CaptureRunner._report_result", lambda *args: stop())
+
+    result = invoke("render", path)
+
+    assert result.exit_code == 130
+    latest = manifests(tmp_path)[-1]
+    assert latest["kind"] == "render"
+    assert latest["result"]["exit_code"] == 130
+    assert latest["result"]["succeeded"] == 1
+    assert latest["assets"] == ["artifacts/screenshots/raw/en/home-light.png"]
+    assert len(latest["variants"]) == (2 if stop_in == "publish" else 1)
