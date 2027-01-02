@@ -573,6 +573,20 @@
           "title": "Pixels",
           "type": "integer"
         },
+        "radius": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Corner radius, in pixels, of the area a rounded feather leaves fully opaque. Match it to the corners of the overlay. Defaults to pixels.",
+          "title": "Radius"
+        },
         "type": {
           "const": "feather",
           "description": "Feather operation discriminator; must be feather.",

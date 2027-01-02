@@ -45,14 +45,14 @@ pipelines:
   menu-highlight:
     steps:
       - {type: crop, region: menu, padding: 64}
-      - {type: feather, pixels: 64}
+      - {type: feather, pixels: 64, radius: 11}
   dialog-crop:
     steps:
       - {type: crop, region: dialog, padding: 90}
   dialog-highlight:
     steps:
       - {type: crop, region: dialog, padding: 90}
-      - {type: feather, pixels: 90}
+      - {type: feather, pixels: 90, radius: 73}
   dialog-highlight-square:
     steps:
       - {type: crop, region: dialog, padding: 90}

@@ -17,7 +17,7 @@ from pydantic import ValidationError
 from aasg.config import load_config
 from aasg.errors import ProcessingError
 from aasg.media import MediaProcessor, ProcessingResult, probe
-from aasg.models import PipelineConfig
+from aasg.models import FeatherStep, PipelineConfig
 from aasg.preflight import required_render_encoders, required_webp_tools, webp_tool_check
 from aasg.webp import still_command
 
@@ -82,6 +82,27 @@ def test_feather_rounds_corners_unless_square_is_requested(tmp_path: Path) -> No
     assert alpha(rounded, 20, 20) < alpha(square, 20, 20)
     assert alpha(rounded, 0, 0) == 0
     assert alpha(rounded, 50, 50) == 255
+
+
+def test_feather_radius_rounds_the_opaque_area(tmp_path: Path) -> None:
+    source = tmp_path / "source.png"
+    make_image(source, "200x200")
+    sharp = tmp_path / "sharp.png"
+    rounded = tmp_path / "rounded.png"
+
+    process(tmp_path, source, sharp, {"type": "feather", "pixels": 20, "radius": 0})
+    process(tmp_path, source, rounded, {"type": "feather", "pixels": 20, "radius": 40})
+
+    # The corner of the opaque area is cut by the radius; the straight edges are not.
+    assert alpha(sharp, 20, 20) == 255
+    assert alpha(rounded, 20, 20) < 128
+    assert alpha(sharp, 20, 100) == alpha(rounded, 20, 100) == 255
+    assert alpha(rounded, 40, 40) == 255
+
+
+def test_feather_radius_requires_rounded_corners() -> None:
+    with pytest.raises(ValidationError, match="rounded corners"):
+        FeatherStep(type="feather", pixels=10, corners="square", radius=4)
 
 
 @pytest.mark.parametrize(

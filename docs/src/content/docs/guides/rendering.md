@@ -163,21 +163,24 @@ Follow a crop with `feather` to lift an overlay out of its screen, with edges th
 into whatever page or slide it sits on. It works best when the screen behind the overlay
 is not dimmed.
 
-`feather` rounds its corners by default. Set `corners: square` for mitered corners.
+`feather` rounds its corners by default. Set `radius` to the corner radius of the overlay,
+in pixels, so the fade follows its outline and no screen content is left beside its
+corners. A Material dialog's 28 dp corners are 73 px on a 420 dpi screen. Without
+`radius`, it equals `pixels`. Set `corners: square` for mitered corners.
 
 ```yaml
 pipelines:
   menu-highlight:
     steps:
       - {type: crop, region: menu, padding: 64}
-      - {type: feather, pixels: 64}
+      - {type: feather, pixels: 64, radius: 11}
   dialog-crop:
     steps:
       - {type: crop, region: dialog, padding: 90}
   dialog-highlight:
     steps:
       - {type: crop, region: dialog, padding: 90}
-      - {type: feather, pixels: 90}
+      - {type: feather, pixels: 90, radius: 73}
   dialog-highlight-square:
     steps:
       - {type: crop, region: dialog, padding: 90}

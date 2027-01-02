@@ -257,6 +257,13 @@ class FeatherStep(StrictModel):
     type: Literal["feather"]
     pixels: int = Field(gt=0)
     corners: Literal["rounded", "square"] = "rounded"
+    radius: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def radius_needs_rounded_corners(self) -> FeatherStep:
+        if self.radius is not None and self.corners != "rounded":
+            raise ValueError("feather radius applies only to rounded corners")
+        return self
 
 
 class HoldStep(StrictModel):
